@@ -209,43 +209,7 @@ extension NotchController {
     withExtendedLifetime(subscription) {}
     print("Notch battery lifecycle tests passed (60 Hz pointer polling eliminated; live clock cadence preserved)")
   }
-}
 
-extension NotchOverlapMonitor {
-  @MainActor
-  static func testBatteryLifecycle() {
-    func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
-      guard condition() else {
-        fputs("Overlap battery lifecycle test failed: \(message)\n", stderr)
-        exit(1)
-      }
-    }
-    var processes = Set<Int32>()
-    let monitor = NotchOverlapMonitor(onChange: { _ in }, runningProcessIDs: { processes })
-    monitor.start()
-    expect(monitor.started && monitor.timer == nil && !monitor.observers.isEmpty,
-           "absent watched app uses lifecycle events with no polling")
-    processes = [Int32.max]
-    monitor.refreshProcessIDs()
-    expect(monitor.timer != nil && monitor.timerIntervalMs == 500, "watched app launch polls slowly while the pointer is away")
-    monitor.boost()
-    expect(monitor.timerIntervalMs == 100, "pointer reaching the notch restores 100 ms sampling")
-    processes = []
-    monitor.refreshProcessIDs()
-    monitor.sample()
-    expect(monitor.timer == nil, "watched app termination removes polling")
-    _ = monitor.policy.update(overlapping: true, now: ProcessInfo.processInfo.systemUptime)
-    monitor.sample()
-    expect(monitor.timer != nil && monitor.policy.suppressed, "termination preserves the clear grace period")
-    RunLoop.current.run(until: Date().addingTimeInterval(0.5))
-    expect(monitor.timer == nil && !monitor.policy.suppressed, "grace completion restores pills and stops polling")
-    monitor.stop()
-    expect(!monitor.started && monitor.timer == nil && monitor.observers.isEmpty, "stop removes lifecycle observers")
-    monitor.start()
-    expect(monitor.timer == nil && !monitor.observers.isEmpty, "hidden monitor can restart without polling")
-    monitor.stop()
-    print("Overlap battery lifecycle tests passed (no polling while the watched app is absent; slow sampling until the pointer nears the notch)")
-  }
   @MainActor
   static func testUncertainChoice() {
     func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
@@ -290,7 +254,43 @@ extension NotchOverlapMonitor {
     expect(!controller.offersUncertainChoice, "a classified activity keeps its category control")
     print("Uncertain Work/Distraction choice tests passed")
   }
+}
 
+extension NotchOverlapMonitor {
+  @MainActor
+  static func testBatteryLifecycle() {
+    func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
+      guard condition() else {
+        fputs("Overlap battery lifecycle test failed: \(message)\n", stderr)
+        exit(1)
+      }
+    }
+    var processes = Set<Int32>()
+    let monitor = NotchOverlapMonitor(onChange: { _ in }, runningProcessIDs: { processes })
+    monitor.start()
+    expect(monitor.started && monitor.timer == nil && !monitor.observers.isEmpty,
+           "absent watched app uses lifecycle events with no polling")
+    processes = [Int32.max]
+    monitor.refreshProcessIDs()
+    expect(monitor.timer != nil && monitor.timerIntervalMs == 500, "watched app launch polls slowly while the pointer is away")
+    monitor.boost()
+    expect(monitor.timerIntervalMs == 100, "pointer reaching the notch restores 100 ms sampling")
+    processes = []
+    monitor.refreshProcessIDs()
+    monitor.sample()
+    expect(monitor.timer == nil, "watched app termination removes polling")
+    _ = monitor.policy.update(overlapping: true, now: ProcessInfo.processInfo.systemUptime)
+    monitor.sample()
+    expect(monitor.timer != nil && monitor.policy.suppressed, "termination preserves the clear grace period")
+    RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+    expect(monitor.timer == nil && !monitor.policy.suppressed, "grace completion restores pills and stops polling")
+    monitor.stop()
+    expect(!monitor.started && monitor.timer == nil && monitor.observers.isEmpty, "stop removes lifecycle observers")
+    monitor.start()
+    expect(monitor.timer == nil && !monitor.observers.isEmpty, "hidden monitor can restart without polling")
+    monitor.stop()
+    print("Overlap battery lifecycle tests passed (no polling while the watched app is absent; slow sampling until the pointer nears the notch)")
+  }
 }
 
 @main
