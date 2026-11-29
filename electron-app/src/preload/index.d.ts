@@ -162,6 +162,8 @@ declare global {
           requestId: string
           eventIds: string[]
           newCategoryId: string
+          /** Set when the activity has no stored event yet (notch Work/Distraction). */
+          captureId?: string
         }) => void
       ) => () => void
       sendFloatingRecategorizeResult: (result: {

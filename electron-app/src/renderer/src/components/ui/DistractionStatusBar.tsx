@@ -404,6 +404,10 @@ const DistractionStatusBar = ({
       nudgeTitle: latestEvent?.nudgeTitle,
       nudgeBody: latestEvent?.nudgeBody,
       eventIds: latestEvent?.eventId ? [latestEvent.eventId] : [],
+      correctionCaptureId:
+        !latestEvent?.eventId && activeWindow?.monitoringCaptureId && activeWindow.type !== 'system'
+          ? activeWindow.monitoringCaptureId
+          : null,
       runtimeMode: focusRuntime?.mode || 'normal',
       trackingState:
         isSystemSuspended || isLocallyPaused ? 'paused' : focusRuntime?.trackingState || 'normal',
