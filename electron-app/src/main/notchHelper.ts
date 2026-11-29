@@ -33,6 +33,11 @@ export interface FloatingStatusUpdate {
   nudgeTitle?: string | null
   nudgeBody?: string | null
   eventIds?: string[]
+  /**
+   * Opaque id of the foreground capture when it has no stored event yet, so
+   * the notch can still classify an uncertain activity. Never activity content.
+   */
+  correctionCaptureId?: string | null
   runtimeMode?: 'normal' | 'custom' | 'pomodoro'
   trackingState?: 'normal' | 'active' | 'paused' | 'break'
   suspensionReasons?: string[]
@@ -75,7 +80,15 @@ type NotchEvent =
   | { version: 5; type: 'visibilityChanged'; visible: boolean }
   | { version: 5; type: 'openMain' }
   | { version: 5; type: 'openFocusGoal' }
-  | { version: 5; type: 'recategorize'; requestId: string; categoryId: string; eventIds: string[] }
+  | {
+      version: 5
+      type: 'recategorize'
+      requestId: string
+      categoryId: string
+      eventIds: string[]
+      /** Foreground capture to classify when it has no stored event yet. */
+      captureId?: string
+    }
   | {
       version: 5
       type: 'focusCommand'
@@ -386,13 +399,16 @@ export class NotchHelper {
       return
     }
     if (event.type === 'recategorize') {
-      if (!event.requestId || !event.categoryId || !event.eventIds?.length) return
+      const eventIds = Array.isArray(event.eventIds) ? event.eventIds : []
+      const captureId = typeof event.captureId === 'string' ? event.captureId : undefined
+      if (!event.requestId || !event.categoryId || (!eventIds.length && !captureId)) return
       // The helper is deliberately token-free. Translate its protocol field
       // into the existing authenticated renderer mutation shape here.
       this.mainWindow()?.webContents.send('floating-recategorize-request', {
         requestId: event.requestId,
-        eventIds: event.eventIds,
-        newCategoryId: event.categoryId
+        eventIds,
+        newCategoryId: event.categoryId,
+        ...(eventIds.length ? {} : { captureId })
       })
       return
     }

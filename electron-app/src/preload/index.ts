@@ -144,11 +144,16 @@ const api = {
     }
   },
   onFloatingRecategorizeRequest: (
-    callback: (request: { requestId: string; eventIds: string[]; newCategoryId: string }) => void
+    callback: (request: {
+      requestId: string
+      eventIds: string[]
+      newCategoryId: string
+      captureId?: string
+    }) => void
   ) => {
     const listener = (
       _event: Electron.IpcRendererEvent,
-      request: { requestId: string; eventIds: string[]; newCategoryId: string }
+      request: { requestId: string; eventIds: string[]; newCategoryId: string; captureId?: string }
     ) => callback(request)
     ipcRenderer.on('floating-recategorize-request', listener)
     return () => ipcRenderer.removeListener('floating-recategorize-request', listener)

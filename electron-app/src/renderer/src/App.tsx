@@ -50,6 +50,8 @@ export function MainAppContent() {
   const { isAuthenticated, token, user } = useAuth()
   const viewportWidth = useWindowWidth()
   const [activeWindow, setActiveWindow] = useState<ForegroundActivityWindow | null>(null)
+  const activeWindowRef = useRef<ForegroundActivityWindow | null>(null)
+  activeWindowRef.current = activeWindow
   const currentCaptureSequenceRef = useRef(0)
   const firefoxSiteIdentitiesRef = useRef(new FirefoxSiteIdentityCache())
   const classificationUiDeadlineRef = useRef<number | null>(null)
@@ -405,6 +407,32 @@ export function MainAppContent() {
 
   const prepareCurrentCorrection =
     trpc.activeWindowEvents.prepareCurrentActivityCorrection.useMutation()
+  // An activity Tempo has not stored yet (still classifying, or it failed) is
+  // saved as a neutral event first, so the correction has an exact target.
+  const prepareForegroundCorrection = useCallback(
+    async (foreground: ForegroundActivityWindow): Promise<string | null> => {
+      if (!token || !foreground.monitoringCaptureId || foreground.type === 'system') return null
+      try {
+        const event = await prepareCurrentCorrection.mutateAsync({
+          token,
+          monitoringCaptureId: foreground.monitoringCaptureId,
+          ownerName: foreground.ownerName,
+          title: foreground.title,
+          type: foreground.type,
+          browser: foreground.browser,
+          windowId: foreground.windowId,
+          pageCorrectionKey: foreground.pageCorrectionKey,
+          siteIdentity: foreground.siteIdentity
+        })
+        if (!event.eventId) return null
+        window.api.acknowledgeActivityCapture(foreground.monitoringCaptureId)
+        return event.eventId
+      } catch {
+        return null
+      }
+    },
+    [token, prepareCurrentCorrection]
+  )
   const handleSaveRecategorize = useCallback(
     async (
       newCategoryId: string,
@@ -421,22 +449,9 @@ export function MainAppContent() {
 
       let eventIds = recategorizeTarget.eventIds
       const foreground = recategorizeTarget.foregroundCapture
-      if (!eventIds.length && foreground?.monitoringCaptureId && foreground.type !== 'system') {
-        try {
-          const event = await prepareCurrentCorrection.mutateAsync({
-            token,
-            monitoringCaptureId: foreground.monitoringCaptureId,
-            ownerName: foreground.ownerName,
-            title: foreground.title,
-            type: foreground.type,
-            browser: foreground.browser,
-            windowId: foreground.windowId,
-            pageCorrectionKey: foreground.pageCorrectionKey,
-            siteIdentity: foreground.siteIdentity
-          })
-          eventIds = [event.eventId!]
-          window.api.acknowledgeActivityCapture(foreground.monitoringCaptureId)
-        } catch {
+      if (!eventIds.length && foreground) {
+        const prepared = await prepareForegroundCorrection(foreground)
+        if (!prepared) {
           toast({
             title: 'Could not save your classification',
             description: 'Please try again.',
@@ -444,6 +459,7 @@ export function MainAppContent() {
           })
           return
         }
+        eventIds = [prepared]
       }
       updateActivityCategoryMutation.mutate({
         token,
@@ -455,7 +471,7 @@ export function MainAppContent() {
         learnFromCorrection: options?.learnFromCorrection !== false
       })
     },
-    [recategorizeTarget, token, updateActivityCategoryMutation, prepareCurrentCorrection, toast]
+    [recategorizeTarget, token, updateActivityCategoryMutation, prepareForegroundCorrection, toast]
   )
 
   useEffect(() => {
@@ -470,19 +486,37 @@ export function MainAppContent() {
   // renderer to perform the same exact-block mutation used by the dashboard.
   useEffect(() => {
     if (!window.api?.onFloatingRecategorizeRequest) return () => {}
-    return window.api.onFloatingRecategorizeRequest((request) => {
-      if (!token || request.eventIds.length === 0 || !request.newCategoryId) {
+    return window.api.onFloatingRecategorizeRequest(async (request) => {
+      const fail = (message: string) =>
         window.api.sendFloatingRecategorizeResult({
           requestId: request.requestId,
           ok: false,
-          message: 'Tempo is not ready to recategorize this activity.'
+          message
         })
+      if (!token || !request.newCategoryId) {
+        fail('Tempo is not ready to recategorize this activity.')
         return
+      }
+      let eventIds = request.eventIds
+      if (!eventIds.length) {
+        // Only the capture the notch was showing may be classified; if the
+        // foreground moved on meanwhile, the label would land on another app.
+        const foreground = activeWindowRef.current
+        if (!request.captureId || foreground?.monitoringCaptureId !== request.captureId) {
+          fail('The activity changed. Try again.')
+          return
+        }
+        const prepared = await prepareForegroundCorrection(foreground)
+        if (!prepared) {
+          fail('Could not save your classification.')
+          return
+        }
+        eventIds = [prepared]
       }
       updateActivityCategoryMutation.mutate(
         {
           token,
-          eventIds: request.eventIds,
+          eventIds,
           newCategoryId: request.newCategoryId,
           correctionActionId: crypto.randomUUID(),
           rememberExactMatch: true
@@ -503,7 +537,7 @@ export function MainAppContent() {
         }
       )
     })
-  }, [token, trpcUtils, updateActivityCategoryMutation])
+  }, [token, trpcUtils, updateActivityCategoryMutation, prepareForegroundCorrection])
 
   const eventCreationMutation = trpc.activeWindowEvents.create.useMutation({
     onError: (error) => {

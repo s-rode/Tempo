@@ -118,6 +118,8 @@ struct StatusPayload: Codable {
   let playSessionTransitionChime: Bool?
   let showDistractionNotchAlerts: Bool?
   let transitionNotice: FocusTransitionNotice?
+  /// Opaque id of a foreground capture that has no stored event yet.
+  var correctionCaptureId: String? = nil
 }
 
 struct CommandEnvelope: Codable {
@@ -219,6 +221,9 @@ final class NotchController: NSObject, ObservableObject {
   @Published var addTimePickerOpen = false
   @Published var addTimeMinutes: Double = 15
   @Published var recategorizeMessage: String?
+  /// A correction is on its way; the Work/Distraction choice waits for it.
+  @Published private(set) var recategorizeInFlight = false
+  private var recategorizeTimeoutWork: DispatchWorkItem?
   @Published var presentedCalendarNotice: CalendarPauseNotice?
   private var calendarAlertWork: DispatchWorkItem?
   @Published var presentedTransitionNotice: FocusTransitionNotice?
@@ -760,12 +765,55 @@ final class NotchController: NSObject, ObservableObject {
     emit(type: "visibilityChanged", extra: ["visible": false])
   }
 
+  /// The current activity can be corrected: it is stored, or it is the
+  /// frontmost capture that Tempo has not stored yet.
+  var canCorrectCurrentActivity: Bool {
+    !(status.eventIds ?? []).isEmpty || status.correctionCaptureId != nil
+  }
+
+  /// Tempo could not decide, so the notch offers Work or Distraction directly.
+  var offersUncertainChoice: Bool {
+    status.latestStatus == "maybe" && status.categoryDetails == nil && canCorrectCurrentActivity &&
+      (status.trackingState == "normal" || status.trackingState == "active") &&
+      (status.suspensionReasons ?? []).isEmpty &&
+      uncertainChoice(productive: true) != nil && uncertainChoice(productive: false) != nil
+  }
+
+  /// The category behind “Work” or “Distraction”: the default category of
+  /// that name when it exists, otherwise the first one of that kind.
+  func uncertainChoice(productive: Bool) -> HelperCategory? {
+    let candidates = (status.availableCategories ?? []).filter { $0.isProductive == productive }
+    let preferred = productive ? "work" : "distraction"
+    return candidates.first { $0.name.trimmingCharacters(in: .whitespaces).lowercased() == preferred } ?? candidates.first
+  }
+
+  /// More than one category of a kind: the full chooser stays one click away.
+  var hasMoreCategoriesThanUncertainChoice: Bool {
+    (status.availableCategories ?? []).count > 2
+  }
+
   func requestRecategorization(_ category: HelperCategory) {
+    guard !recategorizeInFlight else { return }
     let ids = status.eventIds ?? []
-    guard !ids.isEmpty else { return }
+    var extra: [String: Any] = ["categoryId": category.id, "eventIds": ids]
+    if ids.isEmpty {
+      guard let captureId = status.correctionCaptureId else { return }
+      extra["captureId"] = captureId
+    }
     let requestId = UUID().uuidString
+    extra["requestId"] = requestId
     recategorizeMessage = "Recategorizing…"
-    emit(type: "recategorize", extra: ["requestId": requestId, "categoryId": category.id, "eventIds": ids])
+    recategorizeInFlight = true
+    // Never leave the choice disabled if Tempo's window cannot answer.
+    recategorizeTimeoutWork?.cancel()
+    let timeout = DispatchWorkItem { [weak self] in
+      guard let self, self.recategorizeInFlight else { return }
+      self.recategorizeInFlight = false
+      self.recategorizeMessage = "Could not recategorize"
+    }
+    recategorizeTimeoutWork = timeout
+    DispatchQueue.main.asyncAfter(deadline: .now() + 15, execute: timeout)
+    emit(type: "recategorize", extra: extra)
   }
 
   func requestFocusAction(_ action: String, durationMinutes: Int? = nil) {
@@ -798,6 +846,8 @@ final class NotchController: NSObject, ObservableObject {
   }
 
   func receiveRecategorizationResult(_ command: CommandEnvelope) {
+    recategorizeTimeoutWork?.cancel()
+    recategorizeInFlight = false
     recategorizeMessage = command.ok == true ? "Recategorized" : (command.message ?? "Could not recategorize")
     if command.ok == true {
       chooserOpen = false
@@ -1253,6 +1303,74 @@ private struct NotchCategoryControl: View {
   }
 }
 
+/**
+ Tempo could not tell whether this activity fits the current goal. Two quiet
+ choices sit where the category normally is, so it can be settled from the
+ notch without opening Tempo. They save the same correction as the Classify
+ dialog, which Tempo also uses to learn from.
+ */
+private struct NotchUncertainChoice: View {
+  let work: HelperCategory
+  let distraction: HelperCategory
+  let showsMore: Bool
+  let isEnabled: Bool
+  let choose: (HelperCategory) -> Void
+  let more: () -> Void
+
+  var body: some View {
+    HStack(spacing: 4) {
+      chip("Work", category: work, status: "productive")
+        .accessibilityIdentifier("tempo-mark-work")
+      chip("Distraction", category: distraction, status: "unproductive")
+        .accessibilityIdentifier("tempo-mark-distraction")
+      if showsMore {
+        Button(action: more) {
+          Image(systemName: "ellipsis")
+            .font(.system(size: 9, weight: .semibold))
+            .foregroundStyle(.white.opacity(0.62))
+            .frame(width: 20, height: 20)
+            .background { chipBackground }
+        }
+        .buttonStyle(.plain)
+        .disabled(!isEnabled)
+        .help("Choose another category")
+        .accessibilityLabel("Choose another category")
+      }
+    }
+    .opacity(isEnabled ? 1 : 0.55)
+  }
+
+  private func chip(_ title: String, category: HelperCategory, status: String) -> some View {
+    Button { choose(category) } label: {
+      HStack(spacing: 4) {
+        Circle()
+          .fill(statusColor(status))
+          .frame(width: 5, height: 5)
+        Text(title)
+      }
+      .font(.system(size: 10, weight: .medium))
+      .foregroundStyle(.white.opacity(0.84))
+      .padding(.horizontal, 6)
+      .frame(minHeight: 20)
+      .background { chipBackground }
+      .contentShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+    }
+    .buttonStyle(.plain)
+    .disabled(!isEnabled)
+    .help(category.name.lowercased() == title.lowercased() ? "Count this as \(title)" : "Count this as \(title) (\(category.name))")
+    .accessibilityLabel("Mark this activity as \(title)")
+  }
+
+  private var chipBackground: some View {
+    RoundedRectangle(cornerRadius: 5, style: .continuous)
+      .fill(Color.white.opacity(0.075))
+      .overlay {
+        RoundedRectangle(cornerRadius: 5, style: .continuous)
+          .stroke(Color.white.opacity(0.14), lineWidth: 0.7)
+      }
+  }
+}
+
 struct NotchRootView: View {
   @ObservedObject var controller: NotchController
 
@@ -1632,6 +1750,18 @@ struct NotchRootView: View {
               action: { controller.toggleCategoryChooser() }
             )
             .accessibilityIdentifier("tempo-reclassify")
+            .layoutPriority(1)
+          } else if controller.offersUncertainChoice && !controller.chooserOpen,
+                    let work = controller.uncertainChoice(productive: true),
+                    let distraction = controller.uncertainChoice(productive: false) {
+            NotchUncertainChoice(
+              work: work,
+              distraction: distraction,
+              showsMore: controller.hasMoreCategoriesThanUncertainChoice,
+              isEnabled: !controller.recategorizeInFlight,
+              choose: { controller.requestRecategorization($0) },
+              more: { controller.toggleCategoryChooser() }
+            )
             .layoutPriority(1)
           }
         }

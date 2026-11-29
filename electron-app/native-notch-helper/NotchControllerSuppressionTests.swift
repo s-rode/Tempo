@@ -209,6 +209,51 @@ extension NotchController {
     withExtendedLifetime(subscription) {}
     print("Notch battery lifecycle tests passed (60 Hz pointer polling eliminated; live clock cadence preserved)")
   }
+
+  @MainActor
+  static func testUncertainChoice() {
+    func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
+      guard condition() else { fputs("Uncertain choice test failed: \(message)\n", stderr); exit(1) }
+    }
+    let panel = TempoNotchPanel(contentRect: CGRect(x: -5000, y: -5000, width: 520, height: 194),
+      styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+    panel.isReleasedWhenClosed = false
+    let controller = NotchController(panel: panel, geometry: resolveGeometry())
+    let host = PassthroughHostingView(rootView: AnyView(EmptyView()), controller: controller)
+    controller.host = host; panel.contentView = host
+    defer { controller.hide() }
+    func apply(_ change: (inout [String: Any]) -> Void) {
+      var payload = try! JSONSerialization.jsonObject(with: JSONEncoder().encode(controller.status)) as! [String: Any]
+      change(&payload)
+      controller.apply(status: try! JSONDecoder().decode(StatusPayload.self,
+        from: JSONSerialization.data(withJSONObject: payload)))
+    }
+    let categories: [[String: Any]] = [
+      ["_id": "study", "name": "Study", "isProductive": true],
+      ["_id": "work", "name": "Work", "isProductive": true],
+      ["_id": "distraction", "name": "Distraction", "isProductive": false]
+    ]
+    apply { $0["latestStatus"] = "maybe"; $0["availableCategories"] = categories; $0["eventIds"] = ["event-1"] }
+    expect(controller.offersUncertainChoice, "an uncertain stored activity offers Work or Distraction")
+    expect(controller.uncertainChoice(productive: true)?.id == "work", "Work prefers the category named Work")
+    expect(controller.uncertainChoice(productive: false)?.id == "distraction", "Distraction maps to the distracting category")
+    expect(controller.hasMoreCategoriesThanUncertainChoice, "a third category keeps the full chooser reachable")
+    controller.requestRecategorization(controller.uncertainChoice(productive: true)!)
+    expect(controller.recategorizeInFlight, "a choice waits for its result")
+    controller.receiveRecategorizationResult(CommandEnvelope(version: 5, type: "recategorizeResult", payload: nil,
+      requestId: "r", ok: true, message: nil, action: nil, durationMinutes: nil, distractionNotice: nil, calendarNotice: nil))
+    expect(!controller.recategorizeInFlight, "the result re-enables the choice")
+    apply { $0["eventIds"] = [String](); $0["correctionCaptureId"] = "capture-1" }
+    expect(controller.offersUncertainChoice, "an activity Tempo has not stored yet can still be classified")
+    apply { $0["correctionCaptureId"] = NSNull() }
+    expect(!controller.offersUncertainChoice, "nothing to correct hides the choice")
+    apply { $0["eventIds"] = ["event-2"]; $0["trackingState"] = "paused" }
+    expect(!controller.offersUncertainChoice, "paused monitoring hides the choice")
+    apply { $0["trackingState"] = "normal"; $0["latestStatus"] = "productive"
+      $0["categoryDetails"] = ["_id": "work", "name": "Work", "isProductive": true] }
+    expect(!controller.offersUncertainChoice, "a classified activity keeps its category control")
+    print("Uncertain Work/Distraction choice tests passed")
+  }
 }
 
 extension NotchOverlapMonitor {
@@ -256,6 +301,7 @@ struct NotchControllerSuppressionTestMain {
     NotchController.testPillSuppression()
     NotchController.testCompletionActions()
     NotchController.testCalendarPrompt()
+    NotchController.testUncertainChoice()
     NotchController.testBatteryLifecycle()
     NotchOverlapMonitor.testBatteryLifecycle()
   }
