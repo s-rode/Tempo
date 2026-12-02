@@ -98,6 +98,14 @@ const userSchema = new mongoose.Schema({
       default: 60, // in seconds
       min: 60,
     },
+    // Seconds of continuous distraction before the sound changes and the
+    // notch opens with the current task. 0 turns it off.
+    pullBackAfterSeconds: {
+      type: Number,
+      default: 60,
+      min: 0,
+      max: 600,
+    },
     notchTimerMode: {
       type: String,
       enum: ['streak', 'workday'],

@@ -1,7 +1,16 @@
 import type { PersonalizedEventMetadata } from './classification';
 export type * from './classification';
-export { clampDistractionSoundInterval, DISTRACTION_SOUNDS, DEFAULT_DISTRACTION_SOUND, resolveDistractionSound } from './distractionSound';
-export type { DistractionSoundPermit, DistractionSoundId } from './distractionSound';
+export {
+  clampDistractionSoundInterval,
+  DEFAULT_DISTRACTION_SOUND,
+  DEFAULT_PULL_BACK_AFTER_SECONDS,
+  DISTRACTION_SOUNDS,
+  distractionEscalationStage,
+  PULL_BACK_DELAYS,
+  resolveDistractionSound,
+  resolvePullBackAfterMs,
+} from './distractionSound';
+export type { DistractionEscalationStage, DistractionSoundPermit, DistractionSoundId } from './distractionSound';
 
 export interface User {
   id: string;
@@ -15,6 +24,8 @@ export interface User {
   hasCompletedOnboarding?: boolean;
   electronAppSettings?: {
     distractionSound?: import('./distractionSound').DistractionSoundId;
+    /** Seconds of continuous distraction before Tempo pulls you back; 0 is off. */
+    pullBackAfterSeconds?: number;
     calendarZoomLevel?: number;
     sessionTransitionAlerts?: boolean;
     playSessionTransitionChime?: boolean;

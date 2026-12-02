@@ -3,7 +3,12 @@ import { User } from '../models/user';
 import { publicProcedure, router } from '../trpc';
 import { verifyToken } from './auth';
 import { MAX_APP_RULES, normalizeAppKey } from '../services/categorization/appRules';
-import { DISTRACTION_SOUNDS, DEFAULT_DISTRACTION_SOUND, resolveDistractionSound } from '../../../shared/distractionSound';
+import {
+  DEFAULT_DISTRACTION_SOUND,
+  DEFAULT_PULL_BACK_AFTER_SECONDS,
+  DISTRACTION_SOUNDS,
+  resolveDistractionSound,
+} from '../../../shared/distractionSound';
 
 export const userRouter = router({
   updateElectronAppSettings: publicProcedure
@@ -20,6 +25,8 @@ export const userRouter = router({
         showDistractionNotifications: z.boolean().optional(),
         showDistractionNotchAlerts: z.boolean().optional(),
         distractionNotificationInterval: z.number().min(60).max(600).optional(),
+        // 0 turns the pull-back off.
+        pullBackAfterSeconds: z.number().int().min(0).max(600).optional(),
         notchTimerMode: z.enum(['streak', 'workday']).optional(),
         animateNotchTimerDigits: z.boolean().optional(),
         notchTimerShowSeconds: z.boolean().optional(),
@@ -99,6 +106,7 @@ export const userRouter = router({
         showDistractionNotifications: true,
         showDistractionNotchAlerts: true,
         distractionNotificationInterval: 60,
+        pullBackAfterSeconds: DEFAULT_PULL_BACK_AFTER_SECONDS,
         notchTimerMode: 'streak',
         animateNotchTimerDigits: false,
         notchTimerShowSeconds: true,
