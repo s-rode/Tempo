@@ -120,6 +120,10 @@ struct StatusPayload: Codable {
   let transitionNotice: FocusTransitionNotice?
   /// Opaque id of a foreground capture that has no stored event yet.
   var correctionCaptureId: String? = nil
+  /// Start of the current continuous distraction; nil while not distracted.
+  var distractionStreakStartedAtMs: Double? = nil
+  /// After this long the notch opens with the current task; nil is off.
+  var pullBackAfterMs: Double? = nil
 }
 
 struct CommandEnvelope: Codable {
@@ -228,6 +232,12 @@ final class NotchController: NSObject, ObservableObject {
   private var calendarAlertWork: DispatchWorkItem?
   @Published var presentedTransitionNotice: FocusTransitionNotice?
   @Published var presentedDistractionNotice: DistractionAttentionNotice?
+  /// A distraction has lasted the chosen time: the notch stays open with the
+  /// current task until the user returns to work or chooses “Not now”.
+  @Published private(set) var pullBackPresented = false
+  private var pullBackWork: DispatchWorkItem?
+  private var pullBackStreakStartedAtMs: Double?
+  private var pullBackSnoozedUntilMs: Double?
   @Published var geometry: NotchGeometry
 
   private let panel: TempoNotchPanel
@@ -281,7 +291,7 @@ final class NotchController: NSObject, ObservableObject {
     if presentedTransitionNotice != nil {
       return presentedTransitionNotice?.canAddTime == true ? 170 : normalExpandedPanelHeight
     }
-    if presentedDistractionNotice != nil {
+    if pullBackPresented || presentedDistractionNotice != nil {
       return distractionNoticeExpandedPanelHeight
     }
     let presentsSession = status.runtimeMode != "normal" || status.trackingState == "paused"
@@ -470,12 +480,13 @@ final class NotchController: NSObject, ObservableObject {
               notice.id != presentedTransitionNotice?.id {
       presentTransitionNotice(notice, playChime: next.playSessionTransitionChime != false)
     }
+    refreshPullBack()
     host?.refreshInteractionRegions()
-    if presentedCalendarNotice != nil || presentedTransitionNotice != nil || presentedDistractionNotice != nil { return }
+    if presentedCalendarNotice != nil || presentedTransitionNotice != nil || presentedDistractionNotice != nil || pullBackPresented { return }
     if previous == "productive" && next.latestStatus == "unproductive" {
       setExpanded(true)
       DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
-        guard let self, !self.chooserOpen, !self.pausePickerOpen else { return }
+        guard let self, !self.chooserOpen, !self.pausePickerOpen, !self.pullBackPresented else { return }
         self.setExpanded(false)
       }
     }
@@ -487,6 +498,7 @@ final class NotchController: NSObject, ObservableObject {
     // distraction reminder must never cover a scheduled break or completion.
     clearDistractionNotice()
     queuedDistractionNotice = nil
+    deferPullBack()
     presentedTransitionNotice = notice
     chooserOpen = false
     pausePickerOpen = false
@@ -519,6 +531,7 @@ final class NotchController: NSObject, ObservableObject {
       chooserOpen = false
       pausePickerOpen = false
       clearDistractionNotice()
+      deferPullBack()
       show()
       setExpanded(true)
       let work = DispatchWorkItem { [weak self] in
@@ -539,7 +552,8 @@ final class NotchController: NSObject, ObservableObject {
 
   /** Shows a reminder only for the still-current distracting event. */
   func presentDistractionNotice(_ notice: DistractionAttentionNotice) {
-    guard status.showDistractionNotchAlerts != false, isCurrentDistractionNotice(notice) else { return }
+    // The pull-back already shows the stronger reminder for this distraction.
+    guard status.showDistractionNotchAlerts != false, !pullBackPresented, isCurrentDistractionNotice(notice) else { return }
     if presentedTransitionNotice != nil {
       // At most one lower-priority reminder may wait behind a session alert.
       queuedDistractionNotice = notice
@@ -595,6 +609,106 @@ final class NotchController: NSObject, ObservableObject {
           status.trackingState == "normal" || status.trackingState == "active",
           (status.suspensionReasons ?? []).isEmpty else { return false }
     return status.eventIds?.contains(notice.eventId) == true
+  }
+
+  private var monitoringActive: Bool {
+    (status.trackingState == "normal" || status.trackingState == "active") &&
+      (status.suspensionReasons ?? []).isEmpty
+  }
+
+  private var nowMs: Double { Date().timeIntervalSince1970 * 1000 }
+
+  /// Schedules the pull-back for the current distraction streak, or ends it.
+  func refreshPullBack() {
+    let after = status.pullBackAfterMs ?? 0
+    guard after > 0, monitoringActive, status.latestStatus != "productive" else { endPullBack(); return }
+    guard status.latestStatus == "unproductive", let start = status.distractionStreakStartedAtMs else {
+      // A brief uncertain capture keeps an open card; it never opens one.
+      pullBackWork?.cancel()
+      pullBackWork = nil
+      return
+    }
+    if start != pullBackStreakStartedAtMs {
+      pullBackStreakStartedAtMs = start
+      pullBackSnoozedUntilMs = nil
+    }
+    guard !pullBackPresented else { return }
+    schedulePullBack(atMs: max(start + after, pullBackSnoozedUntilMs ?? 0))
+  }
+
+  private func schedulePullBack(atMs dueMs: Double) {
+    pullBackWork?.cancel()
+    let work = DispatchWorkItem { [weak self] in self?.presentPullBackIfDue() }
+    pullBackWork = work
+    DispatchQueue.main.asyncAfter(deadline: .now() + max(0, dueMs - nowMs) / 1000, execute: work)
+  }
+
+  private func presentPullBackIfDue() {
+    pullBackWork = nil
+    guard !pullBackPresented, panel.isVisible, monitoringActive, status.latestStatus == "unproductive",
+          let after = status.pullBackAfterMs, after > 0,
+          let start = status.distractionStreakStartedAtMs, start == pullBackStreakStartedAtMs else { return }
+    let dueMs = max(start + after, pullBackSnoozedUntilMs ?? 0)
+    if nowMs + 50 < dueMs { schedulePullBack(atMs: dueMs); return }
+    // Calendar prompts and session boundaries come first; try again after them.
+    if presentedCalendarNotice != nil || presentedTransitionNotice != nil {
+      schedulePullBack(atMs: nowMs + 5_000)
+      return
+    }
+    clearDistractionNotice()
+    queuedDistractionNotice = nil
+    chooserOpen = false
+    pausePickerOpen = false
+    pullBackPresented = true
+    setExpanded(true)
+  }
+
+  /// A higher-priority card takes the notch; the pull-back returns after it.
+  private func deferPullBack() {
+    guard pullBackPresented else { return }
+    pullBackPresented = false
+    schedulePullBack(atMs: nowMs + 5_000)
+  }
+
+  /// Ask again after another full delay if the distraction is still going.
+  private func snoozePullBackState() {
+    guard pullBackPresented else { return }
+    pullBackPresented = false
+    let snoozedUntil = nowMs + (status.pullBackAfterMs ?? 60_000)
+    pullBackSnoozedUntilMs = snoozedUntil
+    schedulePullBack(atMs: snoozedUntil)
+  }
+
+  func snoozePullBack() {
+    snoozePullBackState()
+    panel.acceptsKeyboardControls = chooserOpen || pausePickerOpen || presentedTransitionNotice != nil || presentedDistractionNotice != nil
+    host?.refreshInteractionRegions()
+    if !isHovering { setExpanded(false) }
+  }
+
+  func openCategoryChooserFromPullBack() {
+    guard pullBackPresented, !(status.eventIds ?? []).isEmpty else { return }
+    snoozePullBackState()
+    chooserOpen = true
+    pausePickerOpen = false
+    setExpanded(true)
+    panel.acceptsKeyboardControls = true
+    host?.refreshInteractionRegions()
+  }
+
+  private func endPullBack() {
+    pullBackWork?.cancel()
+    pullBackWork = nil
+    pullBackStreakStartedAtMs = nil
+    pullBackSnoozedUntilMs = nil
+    guard pullBackPresented else { return }
+    pullBackPresented = false
+    panel.acceptsKeyboardControls = chooserOpen || pausePickerOpen || presentedTransitionNotice != nil || presentedDistractionNotice != nil
+    host?.refreshInteractionRegions()
+    if !isHovering && !chooserOpen && !pausePickerOpen && presentedCalendarNotice == nil &&
+        presentedTransitionNotice == nil && presentedDistractionNotice == nil {
+      setExpanded(false)
+    }
   }
 
   private var systemSuspended: Bool {
@@ -708,7 +822,7 @@ final class NotchController: NSObject, ObservableObject {
     withAnimation(animation) { expanded = value }
     now = Date()
     refreshDisplayClock()
-    panel.acceptsKeyboardControls = value && (chooserOpen || pausePickerOpen || presentedTransitionNotice != nil || presentedDistractionNotice != nil || presentedCalendarNotice != nil)
+    panel.acceptsKeyboardControls = value && (chooserOpen || pausePickerOpen || presentedTransitionNotice != nil || presentedDistractionNotice != nil || presentedCalendarNotice != nil || pullBackPresented)
     host?.refreshInteractionRegions()
   }
 
@@ -726,7 +840,7 @@ final class NotchController: NSObject, ObservableObject {
       }
       hoverOpenWork = work
       DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: work)
-    } else if !chooserOpen && !pausePickerOpen && presentedTransitionNotice == nil && presentedDistractionNotice == nil {
+    } else if !chooserOpen && !pausePickerOpen && presentedTransitionNotice == nil && presentedDistractionNotice == nil && !pullBackPresented {
       let work = DispatchWorkItem { [weak self] in self?.setExpanded(false) }
       hoverCloseWork = work
       DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: work)
@@ -841,6 +955,7 @@ final class NotchController: NSObject, ObservableObject {
     clearDistractionNotice()
     queuedDistractionNotice = nil
     presentedTransitionNotice = nil
+    snoozePullBackState()
     panel.acceptsKeyboardControls = false
     host?.refreshInteractionRegions()
   }
@@ -1224,6 +1339,54 @@ private struct DistractionAttentionCard: View {
   }
 }
 
+/**
+ The notch's pull-back after a long distraction. The task is the largest text,
+ so the way back is what stands out; amber, not red, keeps it calm.
+ */
+private struct PullBackCard: View {
+  let goal: String?
+  let source: String?
+  let elapsed: String
+
+  private var title: String { goal.map { "Back to \($0)" } ?? "Back to your work" }
+  private var message: String {
+    source.map { "You’ve been on \($0) for a while. Close it and take the next small step." }
+      ?? "Take the next small step on what you planned."
+  }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 4) {
+      HStack(alignment: .firstTextBaseline, spacing: 6) {
+        Image(systemName: "arrow.uturn.backward.circle.fill")
+          .font(.system(size: 12, weight: .semibold))
+          .foregroundStyle(.orange.opacity(0.9))
+          .accessibilityHidden(true)
+        Text("Time to come back")
+          .font(.system(size: 11, weight: .semibold))
+          .foregroundStyle(.white.opacity(0.82))
+        Spacer(minLength: 6)
+        Text([source, elapsed].compactMap { $0 }.joined(separator: " · "))
+          .font(.system(size: 10, weight: .regular).monospacedDigit())
+          .foregroundStyle(.white.opacity(0.58))
+          .lineLimit(1)
+      }
+      Text(title)
+        .font(.system(size: 15, weight: .semibold))
+        .foregroundStyle(.white)
+        .lineLimit(1)
+        .truncationMode(.tail)
+      Text(message)
+        .font(.system(size: 10, weight: .regular))
+        .foregroundStyle(.white.opacity(0.72))
+        .lineLimit(2)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+    .frame(height: 76, alignment: .topLeading)
+    .accessibilityElement(children: .combine)
+    .accessibilityLabel("Time to come back. \(title). \(message)")
+  }
+}
+
 private enum NotchActionTone: Equatable {
   case neutral
   case productive
@@ -1503,6 +1666,14 @@ struct NotchRootView: View {
     return "\(source) · \(totalText(distractedTime)) distracted"
   }
   private var expandedContentHeight: CGFloat { controller.expandedContentHeight }
+  private var pullBackGoal: String? {
+    let goal = controller.status.phaseGoal?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    return goal.isEmpty ? nil : goal
+  }
+  private var pullBackElapsed: String {
+    guard let start = controller.status.distractionStreakStartedAtMs else { return totalText(distractedTime) }
+    return totalText(controller.now.timeIntervalSince1970 * 1000 - start)
+  }
   private var activitySource: String? {
     let source = controller.status.activitySource?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     return source.isEmpty ? nil : source
@@ -1681,6 +1852,21 @@ struct NotchRootView: View {
           Button("Hide") { controller.hide() }
             .buttonStyle(NotchActionStyle(tone: .neutral))
         }
+        }
+      } else if controller.pullBackPresented {
+        PullBackCard(goal: pullBackGoal, source: activitySource, elapsed: pullBackElapsed)
+        Rectangle().fill(.white.opacity(0.10)).frame(height: 1 / (NSScreen.main?.backingScaleFactor ?? 2))
+        HStack(spacing: 7) {
+          openWindowButton
+          Button("Change category…") { controller.openCategoryChooserFromPullBack() }
+            .buttonStyle(NotchActionStyle(tone: .neutral))
+            .disabled((controller.status.eventIds ?? []).isEmpty)
+            .accessibilityLabel("Change the category for this activity")
+          Spacer(minLength: 0)
+          Button("Not now") { controller.snoozePullBack() }
+            .buttonStyle(NotchActionStyle(tone: .neutral))
+            .accessibilityLabel("Close this reminder for now")
+            .help("Close this card. Tempo asks again if the distraction keeps going.")
         }
       } else if let notice = distractionNotice {
         DistractionAttentionCard(
