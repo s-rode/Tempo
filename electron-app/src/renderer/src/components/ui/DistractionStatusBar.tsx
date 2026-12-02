@@ -2,12 +2,14 @@ import { useRelevanceCheck } from '../../hooks/useRelevanceCheck'
 import { AnimatePresence, motion } from 'framer-motion'
 import { EditIcon, ExternalLink, Play } from 'lucide-react'
 import React, { JSX, useEffect, useMemo, useState } from 'react'
-import { ActiveWindowEvent, Category } from 'shared'
+import { ActiveWindowEvent, Category, resolvePullBackAfterMs } from 'shared'
 import type { ActivityToRecategorize } from '../../App'
 import { useAuth } from '../../contexts/AuthContext'
 import { useDistractionNotification } from '../../hooks/useDistractionNotification'
 import { useFocusTransitionAlerts } from '../../hooks/useFocusTransitionAlerts'
 import { useDistractionSound } from '../../hooks/useDistractionSound'
+import { useDistractionStreak } from '../../hooks/useDistractionStreak'
+import { canPlayDistractionSound } from '../../lib/distractionSoundScheduler'
 import { useRecategorizationHandler } from '../../hooks/useRecategorizationHandler'
 import {
   getActivityState,
@@ -272,10 +274,24 @@ const DistractionStatusBar = ({
       focusRuntime.trackingState === 'active' ||
       focusRuntime.trackingState === 'normal')
 
+  // A confident distraction verdict, the same one the nudge sound waits for.
+  const confidentlyDistracted = canPlayDistractionSound(
+    true,
+    trackingActive,
+    (categoryDetails as Category | null | undefined)?.isProductive,
+    latestEvent?.classificationStatus
+  )
+  const distractionStreakStartedAtMs = useDistractionStreak(
+    !trackingActive ? 'stopped' : confidentlyDistracted ? 'distracted' : 'interrupted'
+  )
+  const pullBackAfterMs = resolvePullBackAfterMs(electronSettings?.pullBackAfterSeconds)
+
   useDistractionSound(
     categoryDetails as Category | null | undefined,
     trackingActive,
-    latestEvent?.classificationStatus
+    latestEvent?.classificationStatus,
+    distractionStreakStartedAtMs,
+    pullBackAfterMs
   )
 
   const displayWindowInfo = useMemo(
@@ -450,6 +466,8 @@ const DistractionStatusBar = ({
       sessionTransitionAlertsEnabled: electronSettings?.sessionTransitionAlerts !== false,
       playSessionTransitionChime: electronSettings?.playSessionTransitionChime !== false,
       showDistractionNotchAlerts: electronSettings?.showDistractionNotchAlerts !== false,
+      distractionStreakStartedAtMs,
+      pullBackAfterMs,
       transitionNotice: focusRuntime?.transitionNotice ?? null
     })
   }, [
@@ -469,7 +487,9 @@ const DistractionStatusBar = ({
     localPause,
     electronSettings?.notchTimerMode,
     electronSettings?.animateNotchTimerDigits,
-    electronSettings?.notchTimerShowSeconds
+    electronSettings?.notchTimerShowSeconds,
+    distractionStreakStartedAtMs,
+    pullBackAfterMs
   ])
 
   const statusText = useMemo(

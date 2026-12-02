@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { Volume2 } from 'lucide-react'
-import { DISTRACTION_SOUNDS, resolveDistractionSound, type DistractionSoundId } from 'shared'
+import {
+  DEFAULT_PULL_BACK_AFTER_SECONDS,
+  DISTRACTION_SOUNDS,
+  resolveDistractionSound,
+  type DistractionSoundId
+} from 'shared'
 import { useAuth } from '../../contexts/AuthContext'
 import { trpc } from '../../utils/trpc'
 import { toast } from '../../hooks/use-toast'
@@ -24,6 +29,15 @@ const SOUND_INTERVALS = [
   { value: 300, label: 'Every 5 minutes' }
 ]
 
+const PULL_BACK_DELAYS = [
+  { value: 0, label: 'Off' },
+  { value: 30, label: 'After 30 seconds' },
+  { value: 60, label: 'After 1 minute' },
+  { value: 120, label: 'After 2 minutes' },
+  { value: 180, label: 'After 3 minutes' },
+  { value: 300, label: 'After 5 minutes' }
+]
+
 const DistractionSoundSettings = () => {
   const { token } = useAuth()
   const utils = trpc.useContext()
@@ -37,6 +51,7 @@ const DistractionSoundSettings = () => {
   const [showDistractionNotifications, setShowDistractionNotifications] = useState(true)
   const [showDistractionNotchAlerts, setShowDistractionNotchAlerts] = useState(true)
   const [distractionNotificationInterval, setDistractionNotificationInterval] = useState(60) // in seconds
+  const [pullBackAfterSeconds, setPullBackAfterSeconds] = useState(DEFAULT_PULL_BACK_AFTER_SECONDS)
 
   const { data: electronSettings, isLoading } = trpc.user.getElectronAppSettings.useQuery(
     { token: token || '' },
@@ -61,6 +76,9 @@ const DistractionSoundSettings = () => {
         setDistractionNotificationInterval(
           Math.max(60, electronSettings.distractionNotificationInterval || 60)
         )
+        setPullBackAfterSeconds(
+          electronSettings.pullBackAfterSeconds ?? DEFAULT_PULL_BACK_AFTER_SECONDS
+        )
       }
     }
   })
@@ -76,6 +94,7 @@ const DistractionSoundSettings = () => {
       setDistractionNotificationInterval(
         Math.max(60, electronSettings.distractionNotificationInterval || 60)
       )
+      setPullBackAfterSeconds(electronSettings.pullBackAfterSeconds ?? DEFAULT_PULL_BACK_AFTER_SECONDS)
     }
   }, [electronSettings])
 
@@ -101,6 +120,13 @@ const DistractionSoundSettings = () => {
     setSound(id)
     // Patch only this preference; preserve the user's alert toggles and cadence.
     updateSettingsMutation.mutate({ token, distractionSound: id })
+  }
+
+  const handlePullBackChange = (value: string) => {
+    if (!token) return
+    const seconds = Number(value)
+    setPullBackAfterSeconds(seconds)
+    updateSettingsMutation.mutate({ token, pullBackAfterSeconds: seconds })
   }
 
   const previewSound = async () => {
@@ -329,6 +355,26 @@ const DistractionSoundSettings = () => {
               ))}
             </select>
           </>
+        }
+      />
+      <SettingsRow
+        title="Pull me back"
+        htmlFor="pull-back-select"
+        description="When a distraction keeps going, the sound gradually changes and the notch opens with your current task."
+        control={
+          <select
+            id="pull-back-select"
+            className="tempo-pref-select"
+            value={pullBackAfterSeconds}
+            disabled={busy}
+            onChange={(event) => handlePullBackChange(event.target.value)}
+          >
+            {PULL_BACK_DELAYS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
         }
       />
     </SettingsSection>
