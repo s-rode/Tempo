@@ -1,6 +1,17 @@
 import type { DistractionEscalationStage } from 'shared'
 import { escalatedNudgeNotes } from './escalatingNudge'
 
+export function dataUrlToArrayBuffer(url: string): ArrayBuffer {
+  const comma = url.indexOf(',')
+  if (!url.startsWith('data:') || comma < 0 || !url.slice(0, comma).endsWith(';base64')) {
+    throw new Error('Expected a base64 data URL')
+  }
+  const binary = atob(url.slice(comma + 1))
+  const bytes = new Uint8Array(binary.length)
+  for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index)
+  return bytes.buffer
+}
+
 /**
  * Plays the chosen Mac sound as an escalated nudge through Web Audio, which can
  * shift its pitch and layer it. Falls back to the plain sound if Web Audio is
@@ -84,9 +95,9 @@ export class NudgePlayer {
 
   private decode(context: AudioContext): Promise<AudioBuffer> {
     if (!this.buffer) {
-      this.buffer = fetch(this.url)
-        .then((response) => response.arrayBuffer())
-        .then((data) => context.decodeAudioData(data))
+      // Decode the data URL directly: the renderer's CSP blocks fetch() of data: URLs.
+      this.buffer = Promise.resolve()
+        .then(() => context.decodeAudioData(dataUrlToArrayBuffer(this.url)))
       this.buffer.catch(() => {
         this.buffer = null
       })
