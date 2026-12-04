@@ -254,6 +254,68 @@ extension NotchController {
     expect(!controller.offersUncertainChoice, "a classified activity keeps its category control")
     print("Uncertain Work/Distraction choice tests passed")
   }
+  @MainActor
+  static func testPullBack() {
+    func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
+      guard condition() else { fputs("Pull-back test failed: \(message)\n", stderr); exit(1) }
+    }
+    let panel = TempoNotchPanel(contentRect: CGRect(x: -5000, y: -5000, width: 520, height: 194),
+      styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+    panel.isReleasedWhenClosed = false
+    let controller = NotchController(panel: panel, geometry: resolveGeometry())
+    let host = PassthroughHostingView(rootView: AnyView(EmptyView()), controller: controller)
+    controller.host = host; panel.contentView = host
+    panel.orderFrontRegardless()
+    defer { controller.hide() }
+    func apply(_ change: (inout [String: Any]) -> Void) {
+      var payload = try! JSONSerialization.jsonObject(with: JSONEncoder().encode(controller.status)) as! [String: Any]
+      change(&payload)
+      controller.apply(status: try! JSONDecoder().decode(StatusPayload.self,
+        from: JSONSerialization.data(withJSONObject: payload)))
+    }
+    func settle(_ seconds: TimeInterval = 0.2) { RunLoop.current.run(until: Date().addingTimeInterval(seconds)) }
+    let now = Date().timeIntervalSince1970 * 1000
+
+    apply { $0["latestStatus"] = "unproductive"; $0["eventIds"] = ["event-1"]; $0["phaseGoal"] = "Write the report"
+      $0["distractionStreakStartedAtMs"] = now - 5_000; $0["pullBackAfterMs"] = 60_000 }
+    settle()
+    expect(!controller.pullBackPresented, "a young distraction does not pull back yet")
+
+    apply { $0["distractionStreakStartedAtMs"] = now - 61_000 }
+    settle()
+    expect(controller.pullBackPresented && controller.expanded, "a distraction past the delay opens the notch")
+    expect(controller.expandedContentHeight == 170 && panel.acceptsKeyboardControls, "the card has room and Escape works")
+
+    apply { $0["latestStatus"] = "maybe"; $0["distractionStreakStartedAtMs"] = NSNull() }
+    settle()
+    expect(controller.pullBackPresented, "a brief uncertain capture keeps the card")
+
+    apply { $0["latestStatus"] = "unproductive"; $0["distractionStreakStartedAtMs"] = now - 61_000 }
+    controller.snoozePullBack()
+    settle()
+    expect(!controller.pullBackPresented && !controller.expanded, "Not now closes the card")
+    apply { $0["activityName"] = "Another video" }
+    settle()
+    expect(!controller.pullBackPresented, "a snooze lasts a full delay, not until the next status update")
+
+    apply { $0["distractionStreakStartedAtMs"] = now - 200_000 }
+    settle()
+    expect(controller.pullBackPresented, "a new streak starts without the old snooze")
+
+    apply { $0["latestStatus"] = "productive"; $0["distractionStreakStartedAtMs"] = NSNull() }
+    settle()
+    expect(!controller.pullBackPresented && !controller.expanded, "returning to work closes the card")
+
+    apply { $0["latestStatus"] = "unproductive"; $0["distractionStreakStartedAtMs"] = now - 120_000
+      $0["pullBackAfterMs"] = NSNull() }
+    settle()
+    expect(!controller.pullBackPresented, "turning the setting off never pulls back")
+
+    apply { $0["pullBackAfterMs"] = 60_000; $0["trackingState"] = "paused"; $0["suspensionReasons"] = ["manual_pause"] }
+    settle()
+    expect(!controller.pullBackPresented, "a paused session never pulls back")
+    print("Pull-back tests passed")
+  }
 }
 
 extension NotchOverlapMonitor {
@@ -302,6 +364,7 @@ struct NotchControllerSuppressionTestMain {
     NotchController.testCompletionActions()
     NotchController.testCalendarPrompt()
     NotchController.testUncertainChoice()
+    NotchController.testPullBack()
     NotchController.testBatteryLifecycle()
     NotchOverlapMonitor.testBatteryLifecycle()
   }

@@ -54,6 +54,10 @@ export interface FloatingStatusUpdate {
   sessionTransitionAlertsEnabled?: boolean
   playSessionTransitionChime?: boolean
   showDistractionNotchAlerts?: boolean
+  /** Start of the current continuous distraction; null while not distracted. */
+  distractionStreakStartedAtMs?: number | null
+  /** After this long the notch opens with the current task; null is off. */
+  pullBackAfterMs?: number | null
   transitionNotice?: {
     id: string
     kind: 'focus_complete' | 'break_started' | 'break_complete' | 'pomodoro_complete' | 'task_target_reached'
