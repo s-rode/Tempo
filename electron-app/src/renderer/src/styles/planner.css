@@ -230,6 +230,8 @@
   min-height: 0;
   flex: 1;
   grid-template-columns: repeat(7, minmax(152px, 1fr));
+  /* One row as tall as the board, so a long day scrolls inside its column. */
+  grid-template-rows: minmax(0, 1fr);
   gap: 0;
   overflow-x: auto;
   margin: 0 20px;
@@ -312,7 +314,13 @@
   flex-direction: column;
   overflow-y: auto;
   padding: 2px 6px 8px;
+  overscroll-behavior: contain;
   scrollbar-width: thin;
+}
+/* Keep each part at its natural height; the column scrolls instead of
+   squeezing the task list under the new-task row. */
+.planner-day-scroll > * {
+  flex-shrink: 0;
 }
 .planner-day-open {
   display: flex;
