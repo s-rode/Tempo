@@ -250,30 +250,6 @@ static NSString *FocusedWindowTitleForPid(pid_t pid) {
         });
         return;
     }
-    if (_companionConnected) {
-        // The companion is connected but has not described this page yet (it
-        // debounces tab events), or never will (private windows). Give it a
-        // moment: its navigation state reschedules this capture and cancels
-        // the fallback below. Otherwise classify from the title alone. Screen
-        // capture is reserved for when no companion is connected at all.
-        NSUInteger generation = ++_captureGeneration;
-        NSDictionary *pendingWindow = [windowInfo copy];
-        NSString *pendingReason = [reason copy];
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            if (self.isFirefoxActive && generation == self.captureGeneration &&
-                [self matchesCurrentFirefoxWindow:pendingWindow] && self.delegate &&
-                [self.delegate respondsToSelector:@selector(firefoxTabDidCapture:reason:)]) {
-                NSMutableDictionary *event = [pendingWindow mutableCopy];
-                event[@"contentSource"] = @"title";
-                event[@"contentCaptureStatus"] = @"no_text";
-                [self.delegate firefoxTabDidCapture:event reason:pendingReason];
-                [event release];
-            }
-            [pendingWindow release];
-            [pendingReason release];
-        });
-        return;
-    }
     [_pendingWindowInfo release];
     _pendingWindowInfo = [windowInfo copy];
     [_pendingReason release];
