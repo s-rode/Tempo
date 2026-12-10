@@ -1,5 +1,5 @@
 import { BarChart3, CalendarDays, CircleDot, ListChecks, MonitorCog, Settings } from 'lucide-react'
-import type { FirefoxCompanionState } from './FirefoxCompanionStatus'
+import type { FirefoxCompanionStatusSnapshot } from './FirefoxCompanionStatus'
 import { FirefoxCompanionStatus } from './FirefoxCompanionStatus'
 
 export type TempoPage = 'dashboard' | 'plan' | 'analysis' | 'settings'
@@ -11,11 +11,13 @@ const entries: Array<{ page: TempoPage; label: string; Icon: typeof CalendarDays
   { page: 'settings', label: 'Settings', Icon: Settings }
 ]
 
-export function TempoSidebar({ activePage, onNavigate, collapsed, firefoxState, showPlan = false }: {
+export function TempoSidebar({ activePage, onNavigate, collapsed, firefoxStatus, firefoxDetailsOpen, onFirefoxDetailsOpenChange, showPlan = false }: {
   activePage: TempoPage
   onNavigate: (page: TempoPage) => void
   collapsed: boolean
-  firefoxState: FirefoxCompanionState
+  firefoxStatus: FirefoxCompanionStatusSnapshot | null
+  firefoxDetailsOpen: boolean
+  onFirefoxDetailsOpenChange: (open: boolean) => void
   /** The Plan page belongs to Tempo's own planner and is hidden while Reminders supplies tasks. */
   showPlan?: boolean
 }) {
@@ -28,7 +30,7 @@ export function TempoSidebar({ activePage, onNavigate, collapsed, firefoxState, 
       </nav>
       <div className="tempo-sidebar-footer mt-auto space-y-2 pt-3">
         <div className="flex items-center gap-2 px-2 text-xs text-muted-foreground"><MonitorCog size={14} /><span>Monitoring active</span></div>
-        <FirefoxCompanionStatus state={firefoxState} />
+        <FirefoxCompanionStatus status={firefoxStatus} open={firefoxDetailsOpen} onOpenChange={onFirefoxDetailsOpenChange} />
         <div className="flex items-center gap-2 px-2 text-[11px] text-muted-foreground"><CircleDot size={12} /><span>Local-only activity data</span></div>
       </div>
     </aside>

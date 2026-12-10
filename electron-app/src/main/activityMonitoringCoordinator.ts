@@ -49,6 +49,8 @@ export interface ManualSystemResumeResult {
  * authenticated, so an old hidden/destroyed dashboard cannot freeze Tempo.
  */
 export class ActivityMonitoringCoordinator {
+  /** Observes every frontmost-window capture, including ones that are not delivered. */
+  onActivity: ((details: ActiveWindowDetails) => void) | null = null
   private journal: SystemBoundaryJournal | null = null
   private journalRetry: ReturnType<typeof setInterval> | null = null
   private livenessTimer: ReturnType<typeof setInterval> | null = null
@@ -269,6 +271,7 @@ export class ActivityMonitoringCoordinator {
 
   private onNativeActivity(details: ActiveWindowDetails | null): void {
     if (!details) return
+    if (details.type !== 'system') this.onActivity?.(details)
     if (this.calendarPaused && details.type !== 'system') return
     if (
       details.type !== 'system' &&

@@ -1,7 +1,7 @@
 import { startCalendarIntegration } from './calendar'
 import { runtime } from './runtime'
 import { is, optimizer } from '@electron-toolkit/utils'
-import { app, BrowserWindow, powerMonitor, screen, session } from 'electron'
+import { app, BrowserWindow, ipcMain, Notification, powerMonitor, screen, session } from 'electron'
 import { ActiveWindowDetails } from 'shared/dist/types.js'
 import { nativeWindows } from '../native-modules/native-windows'
 import { registerIpcHandlers } from './ipc'
@@ -17,6 +17,7 @@ import { createMainWindow } from './windows'
 import { ensureLocalServer, stopLocalServer, tempoInternalRequest } from './localServer'
 import { NotchHelper } from './notchHelper'
 import { FirefoxNavigationBridge } from './firefoxNavigationBridge'
+import { FirefoxCompanionMonitor } from './firefoxCompanionMonitor'
 import { ActivityMonitoringCoordinator } from './activityMonitoringCoordinator'
 import { installTempoMenu } from './menu'
 import { startReminderIntegration } from './reminders'
@@ -24,6 +25,7 @@ import { startReminderIntegration } from './reminders'
 let mainWindow: BrowserWindow | null
 let notchHelper: NotchHelper | null
 let firefoxNavigationBridge: FirefoxNavigationBridge | null
+let firefoxCompanion: FirefoxCompanionMonitor | null = null
 let monitoring: ActivityMonitoringCoordinator | null
 let isQuitting = false
 let stopReminders: (() => void) | undefined
@@ -65,9 +67,39 @@ function App() {
     installTempoMenu(() => mainWindow)
     notchHelper = new NotchHelper(() => mainWindow)
     await notchHelper.start()
+    firefoxCompanion = new FirefoxCompanionMonitor(
+      (status) => {
+        if (mainWindow && !mainWindow.isDestroyed())
+          mainWindow.webContents.send('firefox-companion-status', status)
+      },
+      () => {
+        if (!Notification.isSupported()) return
+        const notification = new Notification({
+          title: 'Firefox companion is off',
+          body: 'Tempo is reading Firefox with screen capture. Load the companion again in about:debugging.',
+          silent: true,
+          actions: [{ type: 'button', text: 'Show steps' }]
+        })
+        const open = () => {
+          const window = mainWindow
+          if (!window || window.isDestroyed()) return
+          if (window.isMinimized()) window.restore()
+          window.show()
+          window.focus()
+          window.webContents.send('tempo-desktop-command', 'firefox-companion')
+        }
+        notification.on('click', open)
+        notification.on('action', (_event, index) => {
+          if (index === 0) open()
+        })
+        notification.show()
+      }
+    )
+    ipcMain.handle('get-firefox-companion-status', () => firefoxCompanion?.snapshot() ?? null)
     firefoxNavigationBridge = new FirefoxNavigationBridge(
       () => mainWindow,
       (state) => {
+        firefoxCompanion?.notePage()
         nativeWindows.setFirefoxNavigationState({
           windowId: state.windowId,
           title: state.title,
@@ -75,7 +107,10 @@ function App() {
           pageCorrectionKey: state.pageCorrectionKey
         })
       },
-      (connected) => nativeWindows.setFirefoxCompanionConnected(connected)
+      (connected) => {
+        nativeWindows.setFirefoxCompanionConnected(connected)
+        firefoxCompanion?.setConnected(connected)
+      }
     )
     if (!runtime.test) firefoxNavigationBridge.start()
 
@@ -94,6 +129,10 @@ function App() {
         notchHelper?.setSystemSuspension(state)
       }
     )
+    monitoring.onActivity = (details) =>
+      firefoxCompanion?.noteActivity(
+        details.browser === 'firefox' || /^firefox$/i.test(details.ownerName || '')
+      )
     registerIpcHandlers({ mainWindow }, notchHelper, monitoring)
     applyChromeTrackingPreference()
     monitoring.start()
@@ -155,6 +194,7 @@ function App() {
     monitoring?.shutdown()
     notchHelper?.stop()
     firefoxNavigationBridge?.stop()
+    firefoxCompanion?.dispose()
     stopLocalServer()
   })
 
