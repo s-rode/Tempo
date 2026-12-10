@@ -83,3 +83,4 @@ electron-app/public/sounds/distraction.wav
 # Local Python tooling caches
 **/__pycache__/
 *.pyc
+electron-app/firefox-extension-signed/

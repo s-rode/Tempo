@@ -9,7 +9,8 @@
 #
 # Each signed version must be new: bump "version" in firefox-extension/manifest.json
 # before signing again. The result lands in firefox-extension-signed/ and is
-# bundled by scripts/package-firefox-extension.sh.
+# bundled by scripts/package-firefox-extension.sh. That folder is gitignored, so the
+# signed add-on stays on this Mac.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
