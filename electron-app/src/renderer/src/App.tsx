@@ -722,47 +722,46 @@ export function MainAppContent() {
           details.captureReason === 'firefox_activation'
             ? 'firefox_activation'
             : 'firefox_tab_switch'
-        const classifyDomOrCapture = () => {
+        const classifyFromCompanion = () => {
           if (sequence !== currentCaptureSequenceRef.current) return
-          if (details.content?.trim()) {
-            firefoxPageContextRef.current.delete(details.navigationFingerprint!)
-            setActiveWindow({
+          // The companion described this page. When it could not read any
+          // text (PDF viewer, add-on pages such as a custom new tab, other
+          // pages Firefox closes to extensions), classify from the title
+          // instead of falling back to screen capture: the companion being
+          // connected means the user expects no screen recording.
+          const hasPageText = Boolean(details.content?.trim())
+          firefoxPageContextRef.current.delete(details.navigationFingerprint!)
+          setActiveWindow({
+            ...details,
+            content: null,
+            siteHost: null,
+            contentCaptureStatus: 'captured',
+            monitoringCaptureId: captureId,
+            monitoringSequence: sequence
+          })
+          void uploadActiveWindowEvent(
+            token,
+            {
               ...details,
-              content: null,
-              siteHost: null,
-              contentCaptureStatus: 'captured',
+              content: hasPageText ? details.content : null,
+              contentSource: hasPageText ? 'dom' : 'title',
+              contentCaptureStatus: hasPageText ? 'captured' : 'no_text',
               monitoringCaptureId: captureId,
               monitoringSequence: sequence
+            },
+            eventCreationMutation.mutateAsync
+          )
+            .then((createdEvent) => {
+              if (createdEvent) window.api.acknowledgeActivityCapture(captureId)
+              if (sequence !== currentCaptureSequenceRef.current) return
+              if (!createdEvent) return finishCapture(false)
+              void trpcUtils.activeWindowEvents.getLatestEvent.cancel()
+              trpcUtils.activeWindowEvents.getLatestEvent.setData({ token }, createdEvent)
+              requestEventsRefresh(() => void trpcUtils.activeWindowEvents.getEventsForDateRange.invalidate())
+              trpcUtils.analytics.getPeriod.invalidate()
+              finishCapture(true)
             })
-            void uploadActiveWindowEvent(
-              token,
-              {
-                ...details,
-                contentSource: 'dom',
-                contentCaptureStatus: 'captured',
-                monitoringCaptureId: captureId,
-                monitoringSequence: sequence
-              },
-              eventCreationMutation.mutateAsync
-            )
-              .then((createdEvent) => {
-                if (createdEvent) window.api.acknowledgeActivityCapture(captureId)
-                if (sequence !== currentCaptureSequenceRef.current) return
-                if (!createdEvent) return finishCapture(false)
-                void trpcUtils.activeWindowEvents.getLatestEvent.cancel()
-                trpcUtils.activeWindowEvents.getLatestEvent.setData({ token }, createdEvent)
-                requestEventsRefresh(() => void trpcUtils.activeWindowEvents.getEventsForDateRange.invalidate())
-                trpcUtils.analytics.getPeriod.invalidate()
-                finishCapture(true)
-              })
-              .catch(() => finishCapture(false))
-          } else {
-            window.api.captureFirefoxNavigation({
-              windowId: details.windowId!,
-              title: details.title,
-              navigationFingerprint: details.navigationFingerprint!
-            })
-          }
+            .catch(() => finishCapture(false))
         }
         void reuseFirefoxNavigationMutation
           .mutateAsync({
@@ -787,12 +786,12 @@ export function MainAppContent() {
               trpcUtils.analytics.getPeriod.invalidate()
               finishCapture(true)
             } else {
-              classifyDomOrCapture()
+              classifyFromCompanion()
             }
           })
           .catch(() => {
             // A local lookup failure must not leave Firefox permanently pending.
-            classifyDomOrCapture()
+            classifyFromCompanion()
           })
         return
       }
