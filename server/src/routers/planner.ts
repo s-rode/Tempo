@@ -3,7 +3,7 @@ import { TRPCError } from '@trpc/server';
 import { z } from 'zod';
 import { GoalPlanModel, GoalTask } from '../models/goalPlan';
 import { PlannerGoalModel } from '../models/plannerGoal';
-import { PlannerRoutineModel, REPEAT_RULES, type RepeatRule } from '../models/plannerRoutine';
+import { PlannerRoutine, PlannerRoutineModel, REPEAT_RULES } from '../models/plannerRoutine';
 import { User as UserModel } from '../models/user';
 import { localTimeZone } from '../services/goalPlans';
 import {
@@ -24,6 +24,7 @@ import {
   openTasks,
   rememberedGoals,
   removeTask,
+  upcomingRoutineCopies,
   weekDayKeys,
   weekStartOf,
 } from '../services/plannerTasks';
@@ -113,29 +114,39 @@ const listGoals = async (userId: string) => {
   }));
 };
 
-type RepeatInfo = { repeat: RepeatRule; startDateKey: string };
-const repeatRules = async (userId: string): Promise<Map<string, RepeatInfo>> => {
-  const routines = await PlannerRoutineModel.find({ userId })
-    .select('id repeat startDateKey')
-    .lean();
-  return new Map(
-    routines.map((routine) => [
-      routine.id as string,
-      { repeat: routine.repeat as RepeatRule, startDateKey: routine.startDateKey as string },
-    ])
-  );
-};
+/**
+ * Preview of a repeating task's copy on an upcoming day. It has no id of its
+ * own: changes to it go to the repeating task (`routineId`), and it turns into
+ * a real task when the day comes or when it is moved.
+ */
+const upcomingCopy = (routine: PlannerRoutine, dateKey: string, position: number) => ({
+  id: `${routine.id}:${dateKey}`,
+  text: routine.text,
+  estimatedMinutes: routine.estimatedMinutes ?? null,
+  position,
+  completedAtMs: null,
+  goalId: routine.goalId ?? null,
+  carriedFromDateKey: null,
+  routineId: routine.id,
+  repeat: routine.repeat,
+  repeatFromDateKey: routine.startDateKey,
+  upcoming: true as const,
+});
 
 const weekFor = async (userId: string, weekStartKey: string) => {
   await rollOverUnfinished(userId);
   const keys = weekDayKeys(weekStartKey);
-  const plans = (await GoalPlanModel.find({
-    userId,
-    scope: 'daily',
-    periodKey: { $in: keys },
-  }).lean()) as Array<{ periodKey: string; tasks?: GoalTask[] }>;
+  const todayKey = today();
+  const [plans, routines] = await Promise.all([
+    GoalPlanModel.find({
+      userId,
+      scope: 'daily',
+      periodKey: { $in: keys },
+    }).lean() as Promise<Array<{ periodKey: string; tasks?: GoalTask[] }>>,
+    PlannerRoutineModel.find({ userId }).sort({ createdAt: 1 }).lean() as Promise<PlannerRoutine[]>,
+  ]);
   const byDay = new Map(plans.map((plan) => [plan.periodKey, (plan.tasks || []) as GoalTask[]]));
-  const rules = await repeatRules(userId);
+  const rules = new Map(routines.map((routine) => [routine.id, routine]));
   const withRepeat = (tasks: GoalTask[]) =>
     tasks.map((task) => {
       const rule = task.routineId ? rules.get(task.routineId) : undefined;
@@ -148,13 +159,40 @@ const weekFor = async (userId: string, weekStartKey: string) => {
     });
   return {
     weekStartKey,
-    todayKey: today(),
-    days: keys.map((key) => ({
-      dateKey: key,
-      open: withRepeat(openTasks(byDay.get(key) || [])),
-      done: withRepeat(doneTasks(byDay.get(key) || [])),
-    })),
+    todayKey,
+    days: keys.map((key) => {
+      const tasks = byDay.get(key) || [];
+      const open = openTasks(tasks);
+      return {
+        dateKey: key,
+        open: withRepeat(open),
+        done: withRepeat(doneTasks(tasks)),
+        upcoming: upcomingRoutineCopies(routines, tasks, key, todayKey).map((routine, index) =>
+          upcomingCopy(routine, key, open.length + index)
+        ),
+      };
+    }),
   };
+};
+
+/** Fails unless the repeating task still exists. */
+const routineFor = async (userId: string, routineId: string) => {
+  const routine = (await PlannerRoutineModel.findOne({
+    userId,
+    id: routineId,
+  }).lean()) as PlannerRoutine | null;
+  if (!routine) throw new TRPCError({ code: 'NOT_FOUND', message: 'That task no longer repeats.' });
+  return routine;
+};
+
+/** Ends a repeat; copies already planned stay as ordinary tasks. */
+const stopRoutine = async (userId: string, routineId: string) => {
+  await PlannerRoutineModel.deleteOne({ userId, id: routineId });
+  await GoalPlanModel.updateMany(
+    { userId, scope: 'daily', 'tasks.routineId': routineId },
+    { $set: { 'tasks.$[linked].routineId': null } },
+    { arrayFilters: [{ 'linked.routineId': routineId }] }
+  );
 };
 
 /** Runs one planner change with the classification bookkeeping every plan edit needs. */
@@ -475,14 +513,7 @@ export const plannerRouter = router({
           ? await PlannerRoutineModel.findOne({ userId, id: routineId }).lean()
           : null;
         if (input.repeat === null) {
-          if (routineId) {
-            await PlannerRoutineModel.deleteOne({ userId, id: routineId });
-            await GoalPlanModel.updateMany(
-              { userId, scope: 'daily', 'tasks.routineId': routineId },
-              { $set: { 'tasks.$[linked].routineId': null } },
-              { arrayFilters: [{ 'linked.routineId': routineId }] }
-            );
-          }
+          if (routineId) await stopRoutine(userId, routineId);
           return { ...task, routineId: null, repeat: null };
         }
         // The task's own day already has its copy; an earlier day's task gets
@@ -536,6 +567,120 @@ export const plannerRouter = router({
         const task = tasks.find((entry) => entry.id === input.taskId);
         if (!task) throw missingTask();
         await saveTasks(userId, input.dateKey, removeTask(tasks, task.id));
+        return task;
+      });
+    }),
+
+  /**
+   * Changes a repeating task from one of its upcoming copies: its title, goal
+   * and estimate (every later copy follows, as when a real copy is edited) or
+   * how it repeats. `repeat: null` stops it.
+   */
+  updateRoutine: publicProcedure
+    .input(
+      tokenInput.extend({
+        routineId: z.string().uuid(),
+        dateKey,
+        text: taskText.optional(),
+        goalId: goalId.optional(),
+        estimatedMinutes: estimatedMinutes.optional(),
+        repeat: z.enum(REPEAT_RULES).nullable().optional(),
+        // Undo puts the first day back as it was.
+        startDateKey: dateKey.optional(),
+      })
+    )
+    .mutation(async ({ input }) => {
+      const userId = verifyToken(input.token).userId;
+      const linkedGoal =
+        input.goalId === undefined ? undefined : await knownGoalId(userId, input.goalId);
+      return mutate(userId, async () => {
+        const routine = await routineFor(userId, input.routineId);
+        if (input.repeat === null) {
+          await stopRoutine(userId, routine.id);
+          return { ...routine, repeat: null };
+        }
+        const updates: Record<string, unknown> = {};
+        if (input.text !== undefined) updates.text = input.text;
+        if (linkedGoal !== undefined) updates.goalId = linkedGoal;
+        if (input.estimatedMinutes !== undefined) updates.estimatedMinutes = input.estimatedMinutes;
+        if (input.repeat) {
+          updates.repeat = input.repeat;
+          // A weekly repeat takes the weekday of the copy it was set on.
+          updates.startDateKey =
+            input.startDateKey ||
+            (input.repeat === 'weekly' && input.repeat !== routine.repeat
+              ? input.dateKey
+              : routine.startDateKey);
+        }
+        await PlannerRoutineModel.updateOne({ userId, id: routine.id }, { $set: updates });
+        return { ...routine, ...updates };
+      });
+    }),
+
+  /** Takes a repeating task off one upcoming day, or (`skipped: false`) puts it back. */
+  skipRoutineDay: publicProcedure
+    .input(tokenInput.extend({ routineId: z.string().uuid(), dateKey, skipped: z.boolean() }))
+    .mutation(async ({ input }) => {
+      const userId = verifyToken(input.token).userId;
+      if (input.skipped && input.dateKey <= today())
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message: 'Only upcoming days can be skipped.',
+        });
+      return mutate(userId, async () => {
+        await routineFor(userId, input.routineId);
+        await PlannerRoutineModel.updateOne(
+          { userId, id: input.routineId },
+          input.skipped
+            ? { $addToSet: { skippedDateKeys: input.dateKey } }
+            : { $pull: { skippedDateKeys: input.dateKey } }
+        );
+        return { routineId: input.routineId, dateKey: input.dateKey, skipped: input.skipped };
+      });
+    }),
+
+  /**
+   * Moves an upcoming copy of a repeating task: it becomes a real task on the
+   * destination day (still linked, so that day gets no second copy), and its
+   * own day is skipped.
+   */
+  moveRoutineCopy: publicProcedure
+    .input(
+      tokenInput.extend({
+        routineId: z.string().uuid(),
+        fromDateKey: dateKey,
+        toDateKey: dateKey,
+        toIndex: z.number().int().min(0).max(500),
+      })
+    )
+    .mutation(async ({ input }) => {
+      const userId = verifyToken(input.token).userId;
+      if (input.fromDateKey <= today() || input.toDateKey < today())
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message: 'Tasks can move to today or a later day.',
+        });
+      return mutate(userId, async () => {
+        const routine = await routineFor(userId, input.routineId);
+        const task: GoalTask = {
+          id: randomUUID(),
+          text: routine.text,
+          estimatedMinutes: routine.estimatedMinutes ?? null,
+          position: input.toIndex,
+          completedAtMs: null,
+          goalId: routine.goalId ?? null,
+          carriedFromDateKey: null,
+          routineId: routine.id,
+        };
+        await saveTasks(
+          userId,
+          input.toDateKey,
+          insertOpenTask(await tasksOn(userId, input.toDateKey), task, input.toIndex)
+        );
+        await PlannerRoutineModel.updateOne(
+          { userId, id: routine.id },
+          { $addToSet: { skippedDateKeys: input.fromDateKey } }
+        );
         return task;
       });
     }),

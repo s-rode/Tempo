@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { GoalTask } from '../models/goalPlan';
 import {
   addDays,
+  addDueRoutines,
   carryOver,
   insertOpenTask,
   isDateKey,
@@ -10,6 +11,7 @@ import {
   removeTask,
   repeatsOn,
   taskNameKey,
+  upcomingRoutineCopies,
   weekDayKeys,
   weekStartOf,
 } from './plannerTasks';
@@ -152,5 +154,56 @@ describe('repeating tasks', () => {
     const weekly = { repeat: 'weekly' as const, startDateKey: '2026-11-18' };
     expect(repeatsOn(weekly, '2026-11-25')).toBe(true);
     expect(repeatsOn(weekly, '2026-11-26')).toBe(false);
+  });
+});
+
+describe('upcoming copies of repeating tasks', () => {
+  const routine = (fields: Partial<Parameters<typeof upcomingRoutineCopies>[0][number]> = {}) => ({
+    id: 'r1',
+    text: 'Flashcards',
+    goalId: null,
+    estimatedMinutes: 20,
+    repeat: 'daily' as const,
+    startDateKey: '2026-11-16',
+    lastAddedDateKey: '2026-11-18',
+    ...fields,
+  });
+  const today = '2026-11-18';
+
+  test('shows a copy on each upcoming day the task repeats on', () => {
+    expect(upcomingRoutineCopies([routine()], [], '2026-11-19', today)).toHaveLength(1);
+    const weekdays = routine({ repeat: 'weekdays' });
+    expect(upcomingRoutineCopies([weekdays], [], '2026-11-21', today)).toHaveLength(0);
+  });
+
+  test('shows none on today or earlier days, which hold real copies', () => {
+    expect(upcomingRoutineCopies([routine()], [], today, today)).toHaveLength(0);
+    expect(upcomingRoutineCopies([routine()], [], '2026-11-17', today)).toHaveLength(0);
+  });
+
+  test('shows none where a copy is already planned or the day was skipped', () => {
+    const planned = [
+      {
+        id: 't1',
+        text: 'Flashcards',
+        estimatedMinutes: 20,
+        position: 0,
+        completedAtMs: null,
+        goalId: null,
+        carriedFromDateKey: null,
+        routineId: 'r1',
+      },
+    ];
+    expect(upcomingRoutineCopies([routine()], planned, '2026-11-19', today)).toHaveLength(0);
+    const skipped = routine({ skippedDateKeys: ['2026-11-20'] });
+    expect(upcomingRoutineCopies([skipped], [], '2026-11-20', today)).toHaveLength(0);
+    expect(upcomingRoutineCopies([skipped], [], '2026-11-21', today)).toHaveLength(1);
+  });
+
+  test('a skipped day gets no copy when it comes', () => {
+    const skipped = routine({ lastAddedDateKey: '2026-11-17', skippedDateKeys: [today] });
+    const { tasks, added } = addDueRoutines([], [skipped], today, () => 'new');
+    expect(tasks).toHaveLength(0);
+    expect(added).toHaveLength(0);
   });
 });

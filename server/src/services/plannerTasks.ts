@@ -153,6 +153,7 @@ export const addDueRoutines = <
     goalId: string | null;
     estimatedMinutes: number | null;
     lastAddedDateKey: string;
+    skippedDateKeys?: string[];
   },
 >(
   today: GoalTask[],
@@ -164,7 +165,12 @@ export const addDueRoutines = <
   const added: R[] = [];
   const queue = openTasks(today);
   for (const routine of routines) {
-    if (routine.lastAddedDateKey >= todayKey || !repeatsOn(routine, todayKey)) continue;
+    if (
+      routine.lastAddedDateKey >= todayKey ||
+      !repeatsOn(routine, todayKey) ||
+      routine.skippedDateKeys?.includes(todayKey)
+    )
+      continue;
     added.push(routine);
     if (present.has(routine.id)) continue;
     queue.push({
@@ -182,4 +188,36 @@ export const addDueRoutines = <
     tasks: [...queue.map((task, position) => ({ ...task, position })), ...doneTasks(today)],
     added,
   };
+};
+
+/**
+ * The copies repeating tasks will get on an upcoming day, for the Week plan to
+ * show ahead of time. Nothing is stored: the real copy is still added when the
+ * day becomes today. A day that already has a copy (moved there, or the
+ * task's own first day) or that the user took the task off shows none.
+ */
+export const upcomingRoutineCopies = <
+  R extends RoutineRule & {
+    id: string;
+    text: string;
+    goalId: string | null;
+    estimatedMinutes: number | null;
+    lastAddedDateKey: string;
+    skippedDateKeys?: string[];
+  },
+>(
+  routines: R[],
+  dayTasks: GoalTask[],
+  dateKey: string,
+  todayKey: string
+): R[] => {
+  if (dateKey <= todayKey) return [];
+  const present = new Set(dayTasks.map((task) => task.routineId).filter(Boolean));
+  return routines.filter(
+    (routine) =>
+      routine.lastAddedDateKey < dateKey &&
+      repeatsOn(routine, dateKey) &&
+      !present.has(routine.id) &&
+      !routine.skippedDateKeys?.includes(dateKey)
+  );
 };

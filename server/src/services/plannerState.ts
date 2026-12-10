@@ -108,7 +108,8 @@ export async function rollOverUnfinished(userId: string, now = Date.now()): Prom
     if (due.length)
       await PlannerRoutineModel.updateMany(
         { userId, id: { $in: due.map((routine) => routine.id) } },
-        { $set: { lastAddedDateKey: today } }
+        // Skipped days up to today are spent; only upcoming ones matter.
+        { $set: { lastAddedDateKey: today }, $pull: { skippedDateKeys: { $lte: today } } }
       );
     for (const plan of earlier)
       await GoalPlanModel.updateOne(
