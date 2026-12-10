@@ -1,19 +1,45 @@
 {
   "manifest_version": 2,
   "name": "Tempo Local Navigation Companion",
-  "version": "1.2.1",
+  "version": "1.3.0",
   "description": "Supplies ephemeral visible page context to the locally installed Tempo app for on-device classification.",
-  "permissions": ["tabs", "webNavigation", "nativeMessaging"],
+  "permissions": [
+    "tabs",
+    "webNavigation",
+    "nativeMessaging"
+  ],
   "content_scripts": [
     {
-      "matches": ["http://*/*", "https://*/*"],
-      "js": ["content.js"],
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "content.js"
+      ],
       "all_frames": false,
       "run_at": "document_idle"
     }
   ],
-  "background": { "scripts": ["background.js"], "persistent": true },
+  "background": {
+    "scripts": [
+      "background.js"
+    ],
+    "persistent": true
+  },
   "browser_specific_settings": {
-    "gecko": { "id": "tempo-firefox@local.invalid", "strict_min_version": "109.0" }
+    "gecko": {
+      "id": "tempo-firefox@local.invalid",
+      "strict_min_version": "140.0",
+      "data_collection_permissions": {
+        "required": [
+          "browsingActivity",
+          "websiteContent"
+        ]
+      }
+    },
+    "gecko_android": {
+      "strict_min_version": "142.0"
+    }
   }
 }
