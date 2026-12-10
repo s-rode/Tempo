@@ -1206,34 +1206,6 @@ struct TimerPill: View {
   }
 }
 
-/** A compact, always-visible acknowledgement that Tempo is running a deliberate session. */
-private struct FocusSessionBadge: View {
-  let title: String
-  let progress: CGFloat
-  let tint: Color
-
-  var body: some View {
-    VStack(spacing: 3) {
-      HStack(spacing: 5) {
-        Image(systemName: "target")
-          .font(.system(size: 9, weight: .semibold))
-        Text(title)
-          .font(.system(size: 10, weight: .semibold))
-      }
-      .foregroundStyle(tint.opacity(0.96))
-      Rectangle()
-        .fill(.white.opacity(0.16))
-        .frame(width: 60, height: 1)
-        .overlay(alignment: .leading) {
-          Rectangle().fill(tint).frame(width: max(2, 60 * progress), height: 1)
-        }
-    }
-    .frame(width: 78, height: 20)
-    .accessibilityElement(children: .combine)
-    .accessibilityLabel("\(title) session in progress")
-  }
-}
-
 /** A compact session-status row that keeps the current goal prominent. */
 private struct FocusSessionCard: View {
   let title: String
@@ -1623,15 +1595,6 @@ struct NotchRootView: View {
   private var pomodoroBlockNumber: Int {
     controller.status.workBlockNumber ?? ((controller.status.phaseIndex ?? 0) / 2 + 1)
   }
-  private var compactSessionTitle: String {
-    if controller.status.trackingState == "paused" { return "PAUSED" }
-    if controller.status.trackingState == "break" { return "BREAK" }
-    if controller.status.taskCheckpointReached == true { return "DECIDE" }
-    if controller.status.runtimeMode == "pomodoro" {
-      return "POMO \(pomodoroBlockNumber)/\(controller.status.workBlockCount ?? 4)"
-    }
-    return "FOCUS"
-  }
   private var sessionRemaining: String? {
     if let pauseRemaining { return "\(pauseRemaining) paused" }
     if controller.status.taskCheckpointReached == true { return "Work time reached" }
@@ -1750,10 +1713,8 @@ struct NotchRootView: View {
         .opacity(controller.pillsSuppressed ? 0 : 1)
         .allowsHitTesting(!controller.pillsSuppressed)
         .accessibilityHidden(controller.pillsSuppressed)
-        if controller.status.runtimeMode != "normal" {
-          FocusSessionBadge(title: compactSessionTitle, progress: phaseProgress, tint: sessionTint)
-            .position(x: proxy.size.width / 2, y: controller.geometry.menuBarHeight / 2)
-        }
+        // No session badge in the collapsed notch: its centre sits behind the
+        // camera, and the menu bar timer shows the countdown instead.
       }
       .onExitCommand {
         if controller.addTimePickerOpen {
