@@ -16,6 +16,7 @@ import {
 import { createMainWindow } from './windows'
 import { ensureLocalServer, stopLocalServer, tempoInternalRequest } from './localServer'
 import { NotchHelper } from './notchHelper'
+import { PomodoroTray } from './pomodoroTray'
 import { FirefoxNavigationBridge } from './firefoxNavigationBridge'
 import { ActivityMonitoringCoordinator } from './activityMonitoringCoordinator'
 import { installTempoMenu } from './menu'
@@ -23,6 +24,7 @@ import { startReminderIntegration } from './reminders'
 
 let mainWindow: BrowserWindow | null
 let notchHelper: NotchHelper | null
+let pomodoroTray: PomodoroTray | null = null
 let firefoxNavigationBridge: FirefoxNavigationBridge | null
 let monitoring: ActivityMonitoringCoordinator | null
 let isQuitting = false
@@ -64,6 +66,8 @@ function App() {
     )
     installTempoMenu(() => mainWindow)
     notchHelper = new NotchHelper(() => mainWindow)
+    pomodoroTray = new PomodoroTray(() => mainWindow)
+    notchHelper.onStatus = (status) => pomodoroTray?.update(status)
     await notchHelper.start()
     firefoxNavigationBridge = new FirefoxNavigationBridge(
       () => mainWindow,
@@ -154,6 +158,7 @@ function App() {
     stopCalendars?.()
     monitoring?.shutdown()
     notchHelper?.stop()
+    pomodoroTray?.destroy()
     firefoxNavigationBridge?.stop()
     stopLocalServer()
   })
