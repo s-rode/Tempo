@@ -165,7 +165,7 @@ export interface Category {
 
 export type FocusRunKind = 'custom' | 'pomodoro';
 export type FocusPhaseKind = 'work' | 'short_break' | 'long_break';
-export type FocusPhaseState = 'awaiting_goal' | 'running' | 'suspended' | 'completed';
+export type FocusPhaseState = 'awaiting_goal' | 'awaiting_start' | 'running' | 'suspended' | 'completed';
 export type FocusTransitionNoticeKind =
   | 'focus_complete'
   | 'break_started'
@@ -191,6 +191,7 @@ export type SuspensionReason =
   | 'pomodoro_break'
   | 'long_break'
   | 'awaiting_goal'
+  | 'awaiting_start'
   | 'screen_locked'
   | 'system_sleep';
 

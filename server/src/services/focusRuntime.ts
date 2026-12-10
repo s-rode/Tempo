@@ -9,6 +9,7 @@ export type SuspensionReason =
   | 'pomodoro_break'
   | 'long_break'
   | 'awaiting_goal'
+  | 'awaiting_start'
   | 'awaiting_system_resume'
   | 'screen_locked'
   | 'system_sleep';
@@ -105,6 +106,23 @@ const currentPhase = (runtime: RuntimeDocument) =>
     ? runtime.run.phases?.[runtime.run.currentPhaseIndex] || null
     : null;
 
+const isBreakKind = (kind: string | undefined) => kind === 'short_break' || kind === 'long_break';
+
+/**
+ * A break is time away from the desk by design, so it keeps counting down
+ * while the Mac is locked or asleep. Work, in contrast, freezes there.
+ */
+const isRunningBreak = (runtime: RuntimeDocument) => {
+  const current = currentPhase(runtime);
+  return Boolean(
+    current && isBreakKind(current.kind) && current.state === 'running' && current.runningSinceMs
+  );
+};
+
+/** A phase that is ready but waits for an explicit start (breaks, planned blocks). */
+const isAwaitingPhase = (phase: any) =>
+  phase?.state === 'awaiting_goal' || phase?.state === 'awaiting_start';
+
 /**
  * A Pomodoro waiting for its next goal and an explicit manual pause already
  * define a safe accounting boundary. Waiting for a capture that those states
@@ -115,11 +133,7 @@ const shouldAwaitFreshSystemCapture = (runtime: RuntimeDocument, now = Date.now(
   const current = currentPhase(runtime);
   // Breaks deliberately suspend foreground capture. Requiring a capture to
   // resume the break after wake would wait for an event that cannot arrive.
-  return (
-    current?.state !== 'awaiting_goal' &&
-    current?.kind !== 'short_break' &&
-    current?.kind !== 'long_break'
-  );
+  return !isAwaitingPhase(current) && current?.kind !== 'short_break' && current?.kind !== 'long_break';
 };
 
 const freezePhase = (runtime: RuntimeDocument, now: number) => {
@@ -140,7 +154,7 @@ const freezePhase = (runtime: RuntimeDocument, now: number) => {
 const openPause = (runtime: RuntimeDocument, now: number, reason: 'manual' | 'calendar') => {
   const current = currentPhase(runtime);
   if (!current || current.kind !== 'work') return;
-  if (current.state === 'awaiting_goal' || current.state === 'completed') return;
+  if (isAwaitingPhase(current) || current.state === 'completed') return;
   current.pauses ||= [];
   if (current.pauses.some((pause: any) => pause.endedAtMs === null || pause.endedAtMs === undefined))
     return;
@@ -161,11 +175,13 @@ const closePauses = (phase: any, now: number) => {
 
 const resumePhase = (runtime: RuntimeDocument, now: number) => {
   const current = currentPhase(runtime);
-  if (!current || current.state === 'awaiting_goal' || current.state === 'completed') return;
+  if (!current || isAwaitingPhase(current) || current.state === 'completed') return;
   if (runtime.calendarPauseUntilMs || runtime.manualPauseUntilMs) return;
   // The deliberate pause ends here, even if a lock or a pending fresh capture
   // still holds the clock: that wait is the ordinary system boundary.
   closePauses(current, now);
+  // A break that kept running through a lock or sleep must keep its start.
+  if (current.state === 'running' && current.runningSinceMs) return;
   if (hasSystemSuspension(runtime) || runtime.awaitingSystemResumeCapture) return;
   current.state = 'running';
   current.runningSinceMs = now;
@@ -283,29 +299,11 @@ const advancePhase = (
     completeRun(runtime, now, 'completed');
     return;
   }
-  if (next.kind === 'work') {
-    if (taskTarget) {
-      next.state = 'running';
-      next.runningSinceMs = now;
-      next.startedAtMs = now;
-      next.goalHistory = [
-        {
-          goal: taskTarget.goalSnapshot,
-          todayPlanTask: taskSourceSnapshot(taskTarget),
-          startedAtMs: now,
-        },
-      ];
-      next.todayPlanTask = taskSourceSnapshot(taskTarget);
-    } else {
-      next.state = 'awaiting_goal';
-      next.runningSinceMs = null;
-      next.startedAtMs = null;
-    }
-  } else {
-    next.state = 'running';
-    next.runningSinceMs = now;
-    next.startedAtMs = now;
-  }
+  // Breaks and work blocks never start on their own: the person starts each
+  // one, so coming back late from a break never charges unattended work time.
+  next.state = next.kind === 'work' && !taskTarget ? 'awaiting_goal' : 'awaiting_start';
+  next.runningSinceMs = null;
+  next.startedAtMs = null;
 
   if (options.emitTransitionNotice) {
     recordTransitionNotice(
@@ -315,7 +313,7 @@ const advancePhase = (
         runId: run.id,
         phaseId: current.id,
         phaseIndex,
-        goal: current.kind === 'work' ? completedGoal : taskTarget?.goalSnapshot || null,
+        goal: current.kind === 'work' ? completedGoal : taskTarget?.goalSnapshot || lastWorkGoal(run)?.goal || null,
         breakDurationMs: current.kind === 'work' ? next.plannedDurationMs : null,
       },
       now
@@ -339,7 +337,11 @@ export const advanceRuntime = (
   // A native lock/sleep boundary and the deliberate fresh-capture gate are
   // authoritative. Never complete a phase or emit an alert while either is
   // active, even if a legacy record still says the phase was running.
-  if (hasSystemSuspension(runtime) || runtime.awaitingSystemResumeCapture) return null;
+  if (
+    (hasSystemSuspension(runtime) || runtime.awaitingSystemResumeCapture) &&
+    !isRunningBreak(runtime)
+  )
+    return null;
   if (
     runtime.manualPauseUntilMs &&
     now >= runtime.manualPauseUntilMs &&
@@ -356,7 +358,11 @@ export const advanceRuntime = (
   if (taskTargetFor(runtime.run)?.checkpointAtMs) return null;
   const elapsed = current.activeElapsedMs + Math.max(0, now - current.runningSinceMs);
   if (elapsed < current.plannedDurationMs) return null;
-  advancePhase(runtime, now, options);
+  // A break that ended while the Mac slept ended on time, not at wake.
+  const endedAt = isBreakKind(current.kind)
+    ? Math.min(now, current.runningSinceMs + (current.plannedDurationMs - current.activeElapsedMs))
+    : now;
+  advancePhase(runtime, endedAt, options);
   return runtime.transitionNotice as FocusTransitionNotice | null;
 };
 
@@ -377,6 +383,7 @@ export const suspensionReasonsFor = (runtime: RuntimeDocument): SuspensionReason
   if (runtime.awaitingSystemResumeCapture) reasons.push('awaiting_system_resume');
   const current = currentPhase(runtime);
   if (current?.state === 'awaiting_goal') reasons.push('awaiting_goal');
+  if (current?.state === 'awaiting_start') reasons.push('awaiting_start');
   if (current?.kind === 'short_break' && current.state === 'running')
     reasons.push('pomodoro_break');
   if (current?.kind === 'long_break' && current.state === 'running') reasons.push('long_break');
@@ -393,7 +400,7 @@ export const runtimeSnapshot = (runtime: RuntimeDocument, now = Date.now()) => {
       : Math.min(current.plannedDurationMs, phaseElapsed(current, now))
     : 0;
   const trackingState = reasons.includes('calendar_event') ? 'paused' : reasons.length
-    ? current?.kind === 'short_break' || current?.kind === 'long_break'
+    ? isBreakKind(current?.kind) && current?.state === 'running'
       ? 'break'
       : 'paused'
     : runtime.run?.state === 'active'
@@ -475,15 +482,14 @@ export async function saveRuntime(
   return runtime;
 }
 
-export async function setSystemSuspension(
-  userId: string,
+/** Applies a native lock, unlock, sleep or wake boundary to the runtime. */
+export const setSystemSuspensionState = (
+  runtime: RuntimeDocument,
   kind: 'lock' | 'unlock' | 'sleep' | 'wake',
-  occurredAtMs = Date.now()
-) {
-  const runtime = await getOrCreateRuntime(userId);
-  const now = Math.min(occurredAtMs, Date.now());
+  now: number
+) => {
   if (kind === 'lock' || kind === 'sleep') {
-    freezePhase(runtime, now);
+    if (!isRunningBreak(runtime)) freezePhase(runtime, now);
     if (!runtime.systemSuspendedAtMs) runtime.systemSuspendedAtMs = now;
   }
   if (kind === 'lock') runtime.systemLocked = true;
@@ -506,6 +512,16 @@ export async function setSystemSuspension(
     }
     resumePhase(runtime, now);
   }
+};
+
+export async function setSystemSuspension(
+  userId: string,
+  kind: 'lock' | 'unlock' | 'sleep' | 'wake',
+  occurredAtMs = Date.now()
+) {
+  const runtime = await getOrCreateRuntime(userId);
+  const now = Math.min(occurredAtMs, Date.now());
+  setSystemSuspensionState(runtime, kind, now);
   await saveRuntime(runtime);
   return runtimeSnapshot(runtime, now);
 }
@@ -742,6 +758,8 @@ export const pauseManually = (
 };
 
 export {
+  isRunningBreak,
+  isAwaitingPhase,
   currentPhase,
   freezePhase,
   resumePhase,
@@ -770,3 +788,152 @@ export function applyCalendarPause(runtime: RuntimeDocument, untilMs: number | n
   }
   return wasPaused !== Boolean(until);
 }
+
+const lastWorkGoal = (run: any) =>
+  [...(run?.phases || []).slice(0, (run?.currentPhaseIndex ?? 0) + 1)]
+    .reverse()
+    .find((entry: any) => entry.kind === 'work' && entry.goal?.trim()) || null;
+
+/** Starts a work phase now, recording its goal boundary. */
+const startWorkPhase = (
+  next: any,
+  goal: string,
+  todayPlanTask: TodayPlanTaskSource | null,
+  contextList: ContextListRef | null,
+  now: number
+) => {
+  next.goal = goal;
+  next.todayPlanTask = todayPlanTask ? { ...todayPlanTask } : null;
+  next.contextList = contextList ? { ...contextList } : null;
+  next.goalHistory = [
+    {
+      goal,
+      todayPlanTask: todayPlanTask ? { ...todayPlanTask } : null,
+      contextList: contextList ? { ...contextList } : null,
+      startedAtMs: now,
+    },
+  ];
+  next.state = 'running';
+  next.runningSinceMs = now;
+  next.startedAtMs = now;
+  next.completedAtMs = null;
+};
+
+/** Holds a phase that was just started while a pause or system boundary applies. */
+const holdIfSuspended = (runtime: RuntimeDocument, now: number) => {
+  if (
+    runtime.calendarPauseUntilMs ||
+    runtime.manualPauseUntilMs ||
+    ((hasSystemSuspension(runtime) || runtime.awaitingSystemResumeCapture) && !isRunningBreak(runtime))
+  )
+    freezePhase(runtime, now);
+};
+
+/**
+ * Starts the phase that is waiting for the person: a break, or the next work
+ * block. A Pomodoro block without a planned task continues the last goal;
+ * a different goal goes through confirmWorkGoal instead.
+ */
+export const startNextPhase = (runtime: RuntimeDocument, now = Date.now()) => {
+  const run = runtime.run;
+  const current = currentPhase(runtime);
+  if (!run || !current || !isAwaitingPhase(current)) return false;
+  if (isBreakKind(current.kind)) {
+    current.state = 'running';
+    current.runningSinceMs = now;
+    current.startedAtMs = now;
+  } else {
+    const target = taskTargetFor(run);
+    if (target) startWorkPhase(current, target.goalSnapshot, taskSourceSnapshot(target), null, now);
+    else {
+      const previous = lastWorkGoal(run);
+      if (!previous) return false;
+      startWorkPhase(current, previous.goal, previous.todayPlanTask || null, previous.contextList || null, now);
+    }
+  }
+  if (runtime.transitionNotice?.id && runtime.transitionNotice.runId === run.id)
+    runtime.acknowledgedTransitionNoticeId = runtime.transitionNotice.id;
+  holdIfSuspended(runtime, now);
+  return true;
+};
+
+/**
+ * Ends the break early (or skips one that has not started) and starts the
+ * next work block at once with the same goal: skipping is the start.
+ */
+export const skipBreakNow = (runtime: RuntimeDocument, now = Date.now()) => {
+  const run = runtime.run;
+  const current = currentPhase(runtime);
+  if (!run || !current || !isBreakKind(current.kind)) return false;
+  if (current.state === 'running') current.activeElapsedMs = phaseElapsed(current, now);
+  current.state = 'completed';
+  current.runningSinceMs = null;
+  current.completedAtMs = now;
+  if (runtime.transitionNotice?.id && runtime.transitionNotice.runId === run.id)
+    runtime.acknowledgedTransitionNoticeId = runtime.transitionNotice.id;
+  if (current.kind === 'long_break') {
+    completeRun(runtime, now, 'completed');
+    return true;
+  }
+  run.currentPhaseIndex += 1;
+  const next = currentPhase(runtime);
+  if (!next) {
+    completeRun(runtime, now, 'completed');
+    return true;
+  }
+  const target = taskTargetFor(run);
+  const previous = target ? null : lastWorkGoal(run);
+  if (target) startWorkPhase(next, target.goalSnapshot, taskSourceSnapshot(target), null, now);
+  else if (previous)
+    startWorkPhase(next, previous.goal, previous.todayPlanTask || null, previous.contextList || null, now);
+  else {
+    next.state = 'awaiting_goal';
+    next.runningSinceMs = null;
+  }
+  holdIfSuspended(runtime, now);
+  return true;
+};
+
+/** Adds minutes to the current work block or break, from the click on. */
+export const addPhaseTime = (runtime: RuntimeDocument, minutes: number, now = Date.now()) => {
+  const run = runtime.run;
+  const current = currentPhase(runtime);
+  if (!run || !current || current.state === 'completed' || current.state === 'awaiting_goal')
+    return false;
+  const target = taskTargetFor(run);
+  if (target?.checkpointAtMs) return extendTaskRun(runtime, minutes, now);
+  if (target?.openEnded && run.kind === 'custom') return false;
+  const elapsed = phaseElapsed(current, now);
+  // Time that already ran out cannot be given back retroactively.
+  current.plannedDurationMs = Math.max(current.plannedDurationMs, elapsed) + minutes * minute;
+  if (target && current.kind === 'work') target.workTargetMs = (target.workTargetMs || 0) + minutes * minute;
+  return true;
+};
+
+/**
+ * Starts the Pomodoro cycle over at block 1 of 4 with the current goal. The
+ * interrupted run stays in history; the new first block starts at the click.
+ */
+export const restartPomodoro = (runtime: RuntimeDocument, now = Date.now()) => {
+  const run = runtime.run;
+  if (!run || run.state !== 'active' || run.kind !== 'pomodoro') return null;
+  const target = taskTargetFor(run);
+  const previous = lastWorkGoal(run);
+  const goal = target?.goalSnapshot || previous?.goal;
+  if (!goal) return null;
+  const finished = run;
+  completeRun(runtime, now, 'cancelled');
+  const remainingTargetMinutes = target
+    ? Math.max(1, Math.round(((target.workTargetMs || 0) - workElapsed(finished, now)) / minute))
+    : null;
+  const next = createPomodoroRun(
+    goal,
+    now,
+    target ? taskSourceSnapshot(target) : previous?.todayPlanTask || null,
+    target ? (target.openEnded ? OPEN_ENDED_PAUSE_MINUTES : remainingTargetMinutes) : null,
+    target?.estimatedMinutes ?? null,
+    target ? null : previous?.contextList || null
+  );
+  if (target?.openEnded && next.taskTarget) next.taskTarget.openEnded = true;
+  return { finished, next };
+};

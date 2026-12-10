@@ -67,7 +67,7 @@ const focusPhaseSchema = new Schema(
     state: {
       type: String,
       required: true,
-      enum: ['awaiting_goal', 'running', 'suspended', 'completed'],
+      enum: ['awaiting_goal', 'awaiting_start', 'running', 'suspended', 'completed'],
     },
     productiveMs: { type: Number, default: 0 },
     distractedMs: { type: Number, default: 0 },
