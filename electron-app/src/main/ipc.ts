@@ -185,7 +185,7 @@ export function registerIpcHandlers(
   ipcMain.on('reveal-firefox-companion-package', () => {
     const packagePath = app.isPackaged
       ? join(process.resourcesPath, 'firefox-extension', 'Tempo-Firefox-Companion-UNSIGNED.zip')
-      : join(app.getAppPath(), 'build-resources', 'Tempo-Firefox-Companion-UNSIGNED.zip')
+      : join(app.getAppPath(), 'build-resources', 'firefox-extension', 'Tempo-Firefox-Companion-UNSIGNED.zip')
     shell.showItemInFolder(packagePath)
   })
 

@@ -49,7 +49,7 @@ electron-app/out/
 electron-app/build-resources/local-server/
 electron-app/build-resources/Tempo Notch Helper.app/
 electron-app/build-resources/firefox-host/
-electron-app/build-resources/Tempo-Firefox-Companion-UNSIGNED.zip
+electron-app/build-resources/firefox-extension/
 electron-app/.build/
 
 **/.eslintcache

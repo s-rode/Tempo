@@ -28,8 +28,8 @@ extraResources:
     to: local-server/tempo-local-server
   - from: build-resources/firefox-host/tempo-firefox-native-host
     to: firefox-host/tempo-firefox-native-host
-  - from: build-resources/Tempo-Firefox-Companion-UNSIGNED.zip
-    to: firefox-extension/Tempo-Firefox-Companion-UNSIGNED.zip
+  - from: build-resources/firefox-extension
+    to: firefox-extension
 extraFiles:
   - from: build-resources/Tempo Notch Helper.app
     to: Helpers/Tempo Notch Helper.app
