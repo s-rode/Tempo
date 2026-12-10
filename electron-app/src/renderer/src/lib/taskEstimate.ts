@@ -20,8 +20,11 @@ export const displayMinutes = (minutes: number) =>
     ? `${Math.floor(minutes / 60)}h${minutes % 60 ? ` ${minutes % 60}m` : ''}`
     : `${minutes}m`
 
-export const pomodoroSummary = (minutes: number) => {
-  const blocks = Math.ceil(minutes / 30)
+export const pomodoroSummary = (
+  minutes: number,
+  lengths: { workMinutes: number; shortBreakMinutes: number } = { workMinutes: 30, shortBreakMinutes: 5 }
+) => {
+  const blocks = Math.ceil(minutes / lengths.workMinutes)
   const breaks = Math.max(0, blocks - 1)
-  return `${blocks} work block${blocks === 1 ? '' : 's'} · ${breaks} break${breaks === 1 ? '' : 's'} · ${displayMinutes(breaks * 5)} break time`
+  return `${blocks} work block${blocks === 1 ? '' : 's'} · ${breaks} break${breaks === 1 ? '' : 's'} · ${displayMinutes(breaks * lengths.shortBreakMinutes)} break time`
 }

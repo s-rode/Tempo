@@ -96,6 +96,24 @@ const arePropsEqual = (
   )
 }
 
+/** Where the session stands, for the menu bar timer: block n of m and the goal to continue. */
+const pomodoroBlockInfo = (focusRuntime: any) => {
+  const run = focusRuntime?.run
+  const phases: any[] = Array.isArray(run?.phases) ? run.phases : []
+  if (!run || !phases.length) {
+    return { phaseState: null, workBlockNumber: null, workBlockCount: null, lastWorkGoal: null }
+  }
+  const index = Math.min(run.currentPhaseIndex ?? 0, phases.length - 1)
+  const upToNow = phases.slice(0, index + 1)
+  const lastWork = [...upToNow].reverse().find((phase) => phase.kind === 'work' && phase.goal?.trim())
+  return {
+    phaseState: focusRuntime?.currentPhase?.state ?? null,
+    workBlockNumber: upToNow.filter((phase) => phase.kind === 'work').length || null,
+    workBlockCount: phases.filter((phase) => phase.kind === 'work').length || null,
+    lastWorkGoal: lastWork?.goal ?? null
+  }
+}
+
 const DistractionStatusBar = ({
   activeWindow,
   onOpenMiniTimerClick,
@@ -462,6 +480,7 @@ const DistractionStatusBar = ({
       phaseGoal: focusRuntime?.currentPhase?.goal || null,
       phaseKind: focusRuntime?.currentPhase?.kind || null,
       phaseIndex: focusRuntime?.run?.currentPhaseIndex ?? null,
+      ...pomodoroBlockInfo(focusRuntime),
       taskCheckpointReached: Boolean(focusRuntime?.taskProgress?.checkpointAtMs),
       sessionTransitionAlertsEnabled: electronSettings?.sessionTransitionAlerts !== false,
       playSessionTransitionChime: electronSettings?.playSessionTransitionChime !== false,

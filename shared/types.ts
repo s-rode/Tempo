@@ -10,6 +10,12 @@ export {
   resolveDistractionSound,
   resolvePullBackAfterMs,
 } from './distractionSound';
+export {
+  DEFAULT_POMODORO_SETTINGS,
+  POMODORO_LIMITS,
+  resolvePomodoroSettings,
+} from './pomodoro';
+export type { PomodoroSettings } from './pomodoro';
 export type { DistractionEscalationStage, DistractionSoundPermit, DistractionSoundId } from './distractionSound';
 
 export interface User {
@@ -24,6 +30,8 @@ export interface User {
   hasCompletedOnboarding?: boolean;
   electronAppSettings?: {
     distractionSound?: import('./distractionSound').DistractionSoundId;
+    /** Lengths of a Pomodoro cycle. */
+    pomodoro?: import('./pomodoro').PomodoroSettings;
     /** Seconds of continuous distraction before Tempo pulls you back; 0 is off. */
     pullBackAfterSeconds?: number;
     calendarZoomLevel?: number;
@@ -165,7 +173,7 @@ export interface Category {
 
 export type FocusRunKind = 'custom' | 'pomodoro';
 export type FocusPhaseKind = 'work' | 'short_break' | 'long_break';
-export type FocusPhaseState = 'awaiting_goal' | 'running' | 'suspended' | 'completed';
+export type FocusPhaseState = 'awaiting_goal' | 'awaiting_start' | 'running' | 'suspended' | 'completed';
 export type FocusTransitionNoticeKind =
   | 'focus_complete'
   | 'break_started'
@@ -191,6 +199,7 @@ export type SuspensionReason =
   | 'pomodoro_break'
   | 'long_break'
   | 'awaiting_goal'
+  | 'awaiting_start'
   | 'screen_locked'
   | 'system_sleep';
 

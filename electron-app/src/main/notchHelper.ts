@@ -50,6 +50,13 @@ export interface FloatingStatusUpdate {
   phaseGoal?: string | null
   phaseKind?: 'work' | 'short_break' | 'long_break' | null
   phaseIndex?: number | null
+  /** awaiting_goal and awaiting_start wait for the person to start them. */
+  phaseState?: 'awaiting_goal' | 'awaiting_start' | 'running' | 'suspended' | 'completed' | null
+  /** The current (or, on a break, the finished) work block, counted from 1. */
+  workBlockNumber?: number | null
+  workBlockCount?: number | null
+  /** Goal of the latest work block, which the next block continues. */
+  lastWorkGoal?: string | null
   taskCheckpointReached?: boolean
   sessionTransitionAlertsEnabled?: boolean
   playSessionTransitionChime?: boolean
@@ -96,11 +103,22 @@ type NotchEvent =
   | {
       version: 5
       type: 'focusCommand'
-      action: 'pause' | 'resume' | 'skipBreak' | 'endRun' | 'finishTask' | 'extendSession'
+      action: FocusCommandAction
       durationMinutes?: number
       noticeId?: string
     }
   | { version: 5; type: 'error'; code: string }
+
+export type FocusCommandAction =
+  | 'pause'
+  | 'resume'
+  | 'skipBreak'
+  | 'endRun'
+  | 'finishTask'
+  | 'extendSession'
+  | 'startNext'
+  | 'addTime'
+  | 'restartPomodoro'
 
 type HelperAvailability = 'starting' | 'ready' | 'unavailable'
 
@@ -108,6 +126,8 @@ const protocolVersion = 5
 
 export class NotchHelper {
   public onCalendarResume?: () => void
+  /** Every status the notch receives, after its pause and sleep freezes. */
+  public onStatus?: (status: FloatingStatusUpdate) => void
   public onCalendarResponse?: (id: string, action: 'pause' | 'keep') => void
   private calendarNotice: CalendarPauseNotice | null = null
   private calendarPauseUntilMs: number | null = null
@@ -237,6 +257,7 @@ export class NotchHelper {
           suspensionReasons: this.lastStatus.suspensionReasons } : {}) }
     }
     this.lastStatus = status
+    this.onStatus?.(status)
     const noticeId = status.transitionNotice?.id
     const shouldSuppressNotice = Boolean(
       noticeId && this.deliveredTransitionNoticeIds.has(noticeId)

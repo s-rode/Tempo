@@ -1,5 +1,11 @@
 import { FocusRuntimeModel } from '../models/focusRuntime';
-import { advanceRuntime, archiveFinishedRun, currentPhase, saveRuntime } from './focusRuntime';
+import {
+  advanceRuntime,
+  archiveFinishedRun,
+  currentPhase,
+  isRunningBreak,
+  saveRuntime,
+} from './focusRuntime';
 
 /**
  * One server-owned timer per active Tempo runtime. The renderer remains a
@@ -16,7 +22,11 @@ const clearDeadline = (userId: string) => {
 };
 
 const deadlineFor = (runtime: any): number | null => {
-  if (runtime.systemLocked || runtime.systemSleeping || runtime.awaitingSystemResumeCapture)
+  // A break keeps counting down while the Mac is locked or asleep.
+  if (
+    (runtime.systemLocked || runtime.systemSleeping || runtime.awaitingSystemResumeCapture) &&
+    !isRunningBreak(runtime)
+  )
     return null;
   const pauses = [runtime.manualPauseUntilMs, runtime.calendarPauseUntilMs].filter((value) => typeof value === 'number');
   if (pauses.length) return Math.min(...pauses);

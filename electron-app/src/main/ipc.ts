@@ -45,7 +45,7 @@ type DesktopNotificationRequest =
       id: string
       title: string
       body: string
-      action: 'open_tempo' | 'set_next_goal'
+      action: 'open_tempo' | 'set_next_goal' | 'start_next'
       actionLabel: string
       playFallbackChime: boolean
     }
@@ -392,6 +392,11 @@ export function registerIpcHandlers(
       })
 
       notification.on('action', (_event, index) => {
+        if (index === 0 && isSessionTransition && request.action === 'start_next') {
+          // Start the waiting break or block right from the banner.
+          windows.mainWindow?.webContents.send('floating-focus-command', { action: 'startNext' })
+          return
+        }
         if (index === 0) {
           focusMainWindow(
             isSessionTransition && request.action === 'set_next_goal' ? 'start-focus' : undefined

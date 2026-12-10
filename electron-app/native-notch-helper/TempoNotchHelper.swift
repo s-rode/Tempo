@@ -54,6 +54,11 @@ struct FocusTransitionNotice: Codable, Equatable {
   var canAddTime: Bool {
     ["focus_complete", "pomodoro_complete", "task_target_reached"].contains(kind)
   }
+
+  /// The next break or work block waits for an explicit start, so the card stays.
+  var waitsForStart: Bool {
+    ["break_started", "break_complete"].contains(kind)
+  }
 }
 
 /**
@@ -124,6 +129,11 @@ struct StatusPayload: Codable {
   var distractionStreakStartedAtMs: Double? = nil
   /// After this long the notch opens with the current task; nil is off.
   var pullBackAfterMs: Double? = nil
+  /// awaiting_goal, awaiting_start, running, suspended or completed.
+  var phaseState: String? = nil
+  /// The current work block, counted from 1, and the blocks in the cycle.
+  var workBlockNumber: Int? = nil
+  var workBlockCount: Int? = nil
 }
 
 struct CommandEnvelope: Codable {
@@ -461,6 +471,12 @@ final class NotchController: NSObject, ObservableObject {
        (notice.kind != "task_target_reached" && next.runtimeMode != nil && next.runtimeMode != "normal") {
       dismissTransientControls()
     }
+    // A start card closes once its break or block has been started anywhere.
+    if let notice = presentedTransitionNotice, notice.waitsForStart,
+       next.runtimeMode == "normal" ||
+       (next.phaseState != "awaiting_start" && next.phaseState != "awaiting_goal") {
+      dismissTransientControls()
+    }
     if next.trackingState == "paused" { pausePickerOpen = false }
     if next.showDistractionNotchAlerts == false {
       clearDistractionNotice()
@@ -506,9 +522,9 @@ final class NotchController: NSObject, ObservableObject {
       NSSound(named: NSSound.Name("Glass"))?.play()
     }
     setExpanded(true)
-    // Completion needs a decision. Keep its actions available until the user
-    // adds time, hides the card, or dismisses it with Escape.
-    if notice.canAddTime { return }
+    // Completion needs a decision, and a waiting break or block needs a
+    // start. Keep the actions until the user acts, hides or dismisses.
+    if notice.canAddTime || notice.waitsForStart { return }
     let work = DispatchWorkItem { [weak self] in
       guard let self else { return }
       self.presentedTransitionNotice = nil
@@ -938,7 +954,7 @@ final class NotchController: NSObject, ObservableObject {
       payload["noticeId"] = notice.id
     }
     emit(type: "focusCommand", extra: payload)
-    if action == "finishTask" || action == "extendSession" { dismissTransientControls() }
+    if ["finishTask", "extendSession", "startNext", "skipBreak"].contains(action) { dismissTransientControls() }
   }
 
   func requestPause(minutes: Int) {
@@ -1604,12 +1620,15 @@ struct NotchRootView: View {
     if controller.status.trackingState == "break" { return .orange }
     return .green
   }
+  private var pomodoroBlockNumber: Int {
+    controller.status.workBlockNumber ?? ((controller.status.phaseIndex ?? 0) / 2 + 1)
+  }
   private var compactSessionTitle: String {
     if controller.status.trackingState == "paused" { return "PAUSED" }
     if controller.status.trackingState == "break" { return "BREAK" }
     if controller.status.taskCheckpointReached == true { return "DECIDE" }
     if controller.status.runtimeMode == "pomodoro" {
-      return "POMO \((controller.status.phaseIndex ?? 0) / 2 + 1)/4"
+      return "POMO \(pomodoroBlockNumber)/\(controller.status.workBlockCount ?? 4)"
     }
     return "FOCUS"
   }
@@ -1631,8 +1650,8 @@ struct NotchRootView: View {
   private var transitionTitle: String {
     switch transitionNotice?.kind {
     case "focus_complete": return "Focus session complete"
-    case "break_started": return "Work block complete"
-    case "break_complete": return "Break complete"
+    case "break_started": return "Work block complete. Time for a break"
+    case "break_complete": return "Break is over"
     case "pomodoro_complete": return "Pomodoro complete"
     case "task_target_reached": return "Work time reached"
     default: return "Session update"
@@ -1644,8 +1663,8 @@ struct NotchRootView: View {
     case "focus_complete": return notice.goal.map { "Time’s up for \($0). Need more time?" } ?? "Your focus timer is done. Need more time?"
     case "break_started":
       let duration = max(1, Int((notice.breakDurationMs ?? 0) / 60_000))
-      return "Take your \(duration)-minute break before the next block."
-    case "break_complete": return notice.goal.map { "Back to \($0). Your next work block has started." } ?? "Choose one clear goal for your next work block."
+      return "Start your \(duration)-minute break when you step away."
+    case "break_complete": return notice.goal.map { "Start the next block for \($0) when you are ready." } ?? "Choose one clear goal for your next work block."
     case "pomodoro_complete": return "Your Pomodoro is complete. Add time to keep working on your last goal."
     case "task_target_reached": return notice.goal.map { "Finished with \($0)?" } ?? "Finished with this task?"
     default: return ""
@@ -1825,6 +1844,19 @@ struct NotchRootView: View {
             Button("Set next goal") { controller.emit(type: "openFocusGoal") }
               .buttonStyle(NotchActionStyle(tone: .productive))
               .accessibilityLabel("Open Tempo to set the next Pomodoro goal")
+          } else if transitionNotice?.kind == "break_complete" {
+            Button("Start next block") { controller.requestFocusAction("startNext") }
+              .buttonStyle(NotchActionStyle(tone: .productive))
+              .keyboardShortcut(.defaultAction)
+              .accessibilityLabel("Start the next Pomodoro block with the same goal")
+            Button("Other goal…") { controller.emit(type: "openFocusGoal") }
+              .buttonStyle(NotchActionStyle(tone: .neutral))
+              .accessibilityLabel("Open Tempo to choose a different goal")
+          } else if transitionNotice?.kind == "break_started" {
+            Button("Start break") { controller.requestFocusAction("startNext") }
+              .buttonStyle(NotchActionStyle(tone: .productive))
+              .keyboardShortcut(.defaultAction)
+              .accessibilityLabel("Start the Pomodoro break")
           } else {
             openWindowButton
           }
@@ -2069,7 +2101,7 @@ struct NotchRootView: View {
     if reasons.contains("awaiting_system_resume") { return "Resuming — rechecking the frontmost app" }
     if controller.status.trackingState == "break" { return controller.status.phaseKind == "long_break" ? "Long break" : "Short break" }
     if controller.status.trackingState == "paused" { return "Tempo paused" }
-    if controller.status.runtimeMode == "pomodoro" { return "Pomodoro \((controller.status.phaseIndex ?? 0) / 2 + 1)" }
+    if controller.status.runtimeMode == "pomodoro" { return "Pomodoro \(pomodoroBlockNumber)" }
     return controller.status.runtimeMode == "custom" ? "Focus session" : ""
   }
 }

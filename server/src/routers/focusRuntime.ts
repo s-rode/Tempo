@@ -15,6 +15,10 @@ import {
   getOrCreateRuntime,
   pauseManually,
   resumePhase,
+  addPhaseTime,
+  restartPomodoro,
+  skipBreakNow,
+  startNextPhase,
   runtimeSnapshot,
   resumeFromStaleSystemSuspension,
   saveRuntime,
@@ -26,6 +30,8 @@ import { FocusRunHistoryModel, FocusRuntimeModel } from '../models/focusRuntime'
 import { armFocusRuntimeDeadline } from '../services/focusRuntimeScheduler';
 import { getCurrentDailyPlanTask, resolveEffectiveGoalContext } from '../services/goalPlans';
 import { GoalPlanModel } from '../models/goalPlan';
+import { User } from '../models/user';
+import { resolvePomodoroSettings } from '../../../shared/pomodoro';
 import { getReminderStatus, getReminderTasks } from '../services/reminders';
 import { plannerEnabled } from '../services/plannerState';
 import { reminderClassificationText } from '../services/reminderRules';
@@ -138,6 +144,11 @@ const runtimeFor = async (token: string, heartbeat = true) => {
   if (heartbeat) runtime.lastHeartbeatAtMs = now;
   await saveRuntime(runtime);
   return runtime;
+};
+
+const pomodoroSettingsFor = async (userId: string) => {
+  const user = await User.findById(userId).select('electronAppSettings.pomodoro').lean();
+  return resolvePomodoroSettings((user as any)?.electronAppSettings?.pomodoro);
 };
 
 const scheduleActiveGoalProfile = async (userId: string): Promise<void> => {
@@ -288,7 +299,8 @@ export const focusRuntimeRouter = router({
             : (input.workTargetMinutes ?? resolvedGoal.estimatedMinutes ?? 120)
           : null,
         resolvedGoal.estimatedMinutes,
-        resolvedGoal.contextList
+        resolvedGoal.contextList,
+        await pomodoroSettingsFor(userId)
       );
       if (openEnded && runtime.run.taskTarget) runtime.run.taskTarget.openEnded = true;
       runtime.manualPauseUntilMs = null;
@@ -442,45 +454,75 @@ export const focusRuntimeRouter = router({
     return runtimeSnapshot(runtime);
   }),
 
+  // Skipping is the start of the next work block, with the same goal.
   skipBreak: publicProcedure.input(tokenInput).mutation(async ({ input }) => {
     const userId = verifyToken(input.token).userId;
     const runtime = await runtimeFor(input.token);
     cancelPendingEnrichment(userId);
     cancelPendingGoalSupportProfiles(userId);
-    const phase = currentPhase(runtime);
-    if (!runtime.run || !phase || (phase.kind !== 'short_break' && phase.kind !== 'long_break')) {
+    if (!skipBreakNow(runtime, Date.now())) {
       throw new TRPCError({
         code: 'PRECONDITION_FAILED',
         message: 'Tempo is not currently on a scheduled break.',
       });
     }
-    phase.state = 'completed';
-    phase.runningSinceMs = null;
-    phase.completedAtMs = Date.now();
-    if (phase.kind === 'long_break') completeRun(runtime, Date.now(), 'completed');
-    else {
-      runtime.run.currentPhaseIndex += 1;
-      const next = currentPhase(runtime);
-      if (next) {
-        if (runtime.run.taskTarget?.taskId) {
-          next.state = 'running';
-          next.runningSinceMs = Date.now();
-          next.startedAtMs = next.runningSinceMs;
-          next.goalHistory = [
-            {
-              goal: runtime.run.taskTarget.goalSnapshot,
-              todayPlanTask: taskSourceSnapshot(runtime.run.taskTarget),
-              startedAtMs: next.startedAtMs,
-            },
-          ];
-          next.todayPlanTask = taskSourceSnapshot(runtime.run.taskTarget);
-        } else {
-          next.state = 'awaiting_goal';
-          next.runningSinceMs = null;
-        }
-      }
+    await archiveFinishedRun(runtime);
+    await saveRuntime(runtime);
+    await scheduleActiveGoalProfile(userId);
+    return runtimeSnapshot(runtime);
+  }),
+
+  // Breaks and work blocks wait for the person; this starts the waiting one.
+  startNextPhase: publicProcedure.input(tokenInput).mutation(async ({ input }) => {
+    const userId = verifyToken(input.token).userId;
+    const runtime = await runtimeFor(input.token);
+    cancelPendingEnrichment(userId);
+    cancelPendingGoalSupportProfiles(userId);
+    if (!startNextPhase(runtime, Date.now())) {
+      throw new TRPCError({
+        code: 'PRECONDITION_FAILED',
+        message: 'Tempo is not waiting to start a break or work block.',
+      });
     }
     await saveRuntime(runtime);
+    await scheduleActiveGoalProfile(userId);
+    return runtimeSnapshot(runtime);
+  }),
+
+  addPhaseTime: publicProcedure
+    .input(tokenInput.extend({ minutes: z.number().int().min(1).max(120) }))
+    .mutation(async ({ input }) => {
+      const runtime = await runtimeFor(input.token);
+      if (!addPhaseTime(runtime, input.minutes, Date.now()))
+        throw new TRPCError({
+          code: 'PRECONDITION_FAILED',
+          message: 'There is no running block or break to add time to.',
+        });
+      if (runtime.transitionNotice?.kind === 'task_target_reached')
+        runtime.acknowledgedTransitionNoticeId = runtime.transitionNotice.id;
+      await saveRuntime(runtime);
+      return runtimeSnapshot(runtime);
+    }),
+
+  // Back to block 1 of 4 with the same goal; the interrupted run stays in history.
+  restartPomodoro: publicProcedure.input(tokenInput).mutation(async ({ input }) => {
+    const userId = verifyToken(input.token).userId;
+    const runtime = await runtimeFor(input.token);
+    cancelPendingEnrichment(userId);
+    cancelPendingGoalSupportProfiles(userId);
+    const restarted = restartPomodoro(runtime, Date.now());
+    if (!restarted)
+      throw new TRPCError({
+        code: 'PRECONDITION_FAILED',
+        message: 'There is no Pomodoro with a goal to restart.',
+      });
+    await archiveFinishedRun(runtime);
+    runtime.run = restarted.next;
+    runtime.manualPauseUntilMs = null;
+    runtime.manualPausedAtMs = null;
+    runtime.manualPauseOpenEnded = false;
+    await saveRuntime(runtime);
+    await scheduleActiveGoalProfile(userId);
     return runtimeSnapshot(runtime);
   }),
 

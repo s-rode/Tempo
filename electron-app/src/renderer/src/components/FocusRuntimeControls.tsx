@@ -1,5 +1,5 @@
 import { useDashboardVisibility } from '../hooks/useDashboardVisibility'
-import { Coffee, Focus, Pause, Pencil, Play, Timer, X } from 'lucide-react'
+import { Coffee, Focus, Pause, Pencil, Play, RotateCcw, Timer, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useAuth } from '../contexts/AuthContext'
 import { toast } from '../hooks/use-toast'
@@ -7,6 +7,7 @@ import { trpc } from '../utils/trpc'
 import { useRemindersAvailable } from '../hooks/useReminders'
 import { scheduleGoalProfileRefresh } from '../lib/goalProfileRefresh'
 import { displayMinutes, pomodoroSummary } from '../lib/taskEstimate'
+import { resolvePomodoroSettings } from 'shared'
 import { Button } from './ui/button'
 import { DurationSlider } from './ui/DurationSlider'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
@@ -34,11 +35,11 @@ export interface FocusRuntimeSnapshot {
     id: string
     kind: 'custom' | 'pomodoro'
     currentPhaseIndex: number
-    phases?: { kind: string }[]
+    phases?: { kind: string; goal?: string | null }[]
   } | null
   currentPhase?: {
     kind: 'work' | 'short_break' | 'long_break'
-    state: 'awaiting_goal' | 'running' | 'suspended'
+    state: 'awaiting_goal' | 'awaiting_start' | 'running' | 'suspended'
     goal?: string | null
     plannedDurationMs?: number
     todayPlanTask?: { taskId: string; dateKey: string } | null
@@ -97,6 +98,11 @@ export function FocusRuntimeControls({
     { enabled: !!token && open && dashboardVisible, refetchInterval: 60_000 }
   )
   const remindersAvailable = useRemindersAvailable()
+  const { data: appSettings } = trpc.user.getElectronAppSettings.useQuery(
+    { token: token || '' },
+    { enabled: !!token }
+  )
+  const pomodoroLengths = resolvePomodoroSettings(appSettings?.pomodoro)
   const { data: reminderStatus } = trpc.reminders.getStatus.useQuery(
     { token: token || '' },
     { enabled: !!token && open && dashboardVisible && remindersAvailable }
@@ -161,7 +167,27 @@ export function FocusRuntimeControls({
   })
   const pause = trpc.focusRuntime.pause.useMutation({ onSuccess: invalidate })
   const resume = trpc.focusRuntime.resume.useMutation({ onSuccess: invalidate })
-  const skipBreak = trpc.focusRuntime.skipBreak.useMutation({ onSuccess: invalidate })
+  const showSessionError = (error: { message: string }) =>
+    toast({ title: 'Could not update the session', description: error.message, variant: 'destructive' })
+  const skipBreak = trpc.focusRuntime.skipBreak.useMutation({
+    onSuccess: invalidate,
+    onError: showSessionError
+  })
+  const startNext = trpc.focusRuntime.startNextPhase.useMutation({
+    onSuccess: invalidate,
+    onError: showSessionError
+  })
+  const addPhaseTime = trpc.focusRuntime.addPhaseTime.useMutation({
+    onSuccess: invalidate,
+    onError: showSessionError
+  })
+  const restartPomodoro = trpc.focusRuntime.restartPomodoro.useMutation({
+    onSuccess: () => {
+      invalidate()
+      refreshGoalContext()
+    },
+    onError: showSessionError
+  })
   const endRun = trpc.focusRuntime.endRun.useMutation({
     onSuccess: (state) => {
       void utils.focusRuntime.getState.setData({ token: token || '' }, state)
@@ -198,6 +224,9 @@ export function FocusRuntimeControls({
     pause.isLoading ||
     resume.isLoading ||
     skipBreak.isLoading ||
+    startNext.isLoading ||
+    addPhaseTime.isLoading ||
+    restartPomodoro.isLoading ||
     endRun.isLoading ||
     finishTask.isLoading ||
     extendTask.isLoading
@@ -253,6 +282,18 @@ export function FocusRuntimeControls({
   const phase = runtime.currentPhase
   const activeRun = runtime.run
   const isWaitingForGoal = phase?.state === 'awaiting_goal'
+  const isAwaitingStart = phase?.state === 'awaiting_start'
+  const breakReady = isAwaitingStart && phase?.kind !== 'work'
+  const runPhases = activeRun?.phases || []
+  const blockNumber = runPhases
+    .slice(0, (activeRun?.currentPhaseIndex ?? 0) + 1)
+    .filter((entry) => entry.kind === 'work').length
+  const blockCount = runPhases.filter((entry) => entry.kind === 'work').length
+  const lastWorkGoal =
+    [...(activeRun?.phases || [])]
+      .slice(0, (activeRun?.currentPhaseIndex ?? 0) + 1)
+      .reverse()
+      .find((entry: any) => entry.kind === 'work' && entry.goal?.trim())?.goal || null
   const isBreak = runtime.trackingState === 'break'
   const isPaused = runtime.trackingState === 'paused'
   const canChangeCurrentGoal = phase?.kind === 'work' && phase.state !== 'awaiting_goal'
@@ -296,7 +337,11 @@ export function FocusRuntimeControls({
     ? 'Start Focus'
     : isWaitingForGoal
       ? 'Set next goal'
-      : awaitingTaskDecision
+      : isAwaitingStart
+        ? breakReady
+          ? 'Start break'
+          : 'Start next block'
+        : awaitingTaskDecision
         ? 'Finish or extend'
         : isBreak
           ? `Break · ${clock(runtime.phaseRemainingMs)}`
@@ -307,8 +352,10 @@ export function FocusRuntimeControls({
               : `${activeRun.kind === 'pomodoro' ? 'Pomodoro' : 'Focus'} · ${clock(runtime.phaseRemainingMs)}`
   const icon = !activeRun ? (
     <Timer size={16} />
-  ) : isBreak ? (
+  ) : isBreak || breakReady ? (
     <Coffee size={16} />
+  ) : isAwaitingStart ? (
+    <Play size={16} />
   ) : isPaused ? (
     <Pause size={16} />
   ) : (
@@ -469,7 +516,7 @@ export function FocusRuntimeControls({
               duration >= 1 &&
               duration <= 720 && (
                 <p className="text-xs text-muted-foreground">
-                  Pomodoro: {pomodoroSummary(duration)}. Breaks are additional.
+                  Pomodoro: {pomodoroSummary(duration, pomodoroLengths)}. Breaks are additional.
                 </p>
               )}
             <div className="flex justify-end gap-2">
@@ -502,10 +549,23 @@ export function FocusRuntimeControls({
                   Update goal
                 </Button>
               ) : isWaitingForGoal ? (
-                <Button size="sm" disabled={!hasGoal || busy} onClick={() => submitGoal('next')}>
-                  <Play size={15} />
-                  Begin block
-                </Button>
+                <>
+                  {lastWorkGoal && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={busy}
+                      title={`Continue “${lastWorkGoal}”`}
+                      onClick={() => startNext.mutate({ token })}
+                    >
+                      Same goal
+                    </Button>
+                  )}
+                  <Button size="sm" disabled={!hasGoal || busy} onClick={() => submitGoal('next')}>
+                    <Play size={15} />
+                    Begin block
+                  </Button>
+                </>
               ) : (
                 <>
                   <Button
@@ -543,19 +603,25 @@ export function FocusRuntimeControls({
               <div className="tempo-session-icon">{icon}</div>
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-semibold">
-                  {isBreak
+                  {breakReady
+                    ? 'Work block done · break ready'
+                    : isAwaitingStart
+                      ? 'Break is over · next block ready'
+                      : isBreak
                     ? 'Break in progress'
                     : isPaused
                       ? 'Focus session paused'
                       : activeRun.kind === 'pomodoro'
                         ? taskProgress
                           ? 'Planned task · Pomodoro'
-                          : `Pomodoro ${Math.ceil((activeRun.currentPhaseIndex + 1) / 2)} of 4`
+                          : `Pomodoro ${blockNumber} of ${blockCount}`
                         : 'Focus session'}
                 </p>
                 <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                  {phase?.goal ||
-                    (isBreak ? 'Monitoring is suspended during your break.' : 'Focus in progress')}
+                  {breakReady
+                    ? 'Start it when you step away. It keeps running while your Mac sleeps.'
+                    : phase?.goal ||
+                      (isBreak ? 'Monitoring is suspended during your break.' : 'Focus in progress')}
                 </p>
               </div>
               <span className="font-mono text-sm font-semibold tabular-nums">
@@ -636,7 +702,13 @@ export function FocusRuntimeControls({
                   onPause={(minutes) => pause.mutate({ token, durationMinutes: minutes })}
                 />
               ) : null}
-              {isBreak ? (
+              {isAwaitingStart ? (
+                <Button size="sm" disabled={busy} onClick={() => startNext.mutate({ token })}>
+                  <Play size={15} />
+                  {breakReady ? 'Start break' : 'Start next block'}
+                </Button>
+              ) : null}
+              {isBreak || breakReady ? (
                 <Button
                   variant="outline"
                   size="sm"
@@ -644,6 +716,28 @@ export function FocusRuntimeControls({
                   onClick={() => skipBreak.mutate({ token })}
                 >
                   Skip break
+                </Button>
+              ) : null}
+              {!awaitingTaskDecision && !countsUp && (phase?.state === 'running' || breakReady) ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => addPhaseTime.mutate({ token, minutes: 5 })}
+                >
+                  +5 min
+                </Button>
+              ) : null}
+              {activeRun?.kind === 'pomodoro' ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={busy}
+                  title="Start over at block 1 with the same goal"
+                  onClick={() => restartPomodoro.mutate({ token })}
+                >
+                  <RotateCcw size={15} />
+                  Restart
                 </Button>
               ) : null}
               {canChangeCurrentGoal ? (

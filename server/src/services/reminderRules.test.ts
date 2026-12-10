@@ -10,6 +10,7 @@ import {
   createCustomRun,
   createPomodoroRun,
   advanceRuntime,
+  startNextPhase,
   runtimeSnapshot,
 } from './focusRuntime';
 import {
@@ -185,9 +186,11 @@ describe('reminder context and session provenance', () => {
     const run = createPomodoroRun('Lecture Week 2', now, source, 45, 45);
     const runtime = { run, revision: 0 };
     advanceRuntime(runtime, now + 30 * 60_000);
+    startNextPhase(runtime, now + 30 * 60_000);
     expect(applyReminderContextToRun(run, 'task-1', 'New intent', now + 31 * 60_000)).toBe(true);
     expect(run.phases[0].todayPlanTask?.classificationText).toBe('Old intent');
     advanceRuntime(runtime, now + 35 * 60_000);
+    startNextPhase(runtime, now + 35 * 60_000);
     expect(run.phases[2].todayPlanTask).toMatchObject({
       source: 'reminder',
       classificationText: 'New intent',

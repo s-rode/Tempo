@@ -31,19 +31,19 @@ const notificationCopy = (notice: TransitionNotice) => {
       }
     case 'break_started':
       return {
-        title: 'Work block complete',
-        body: `Take your ${minutes(notice.breakDurationMs)}-minute break before the next block.`,
-        action: 'open_tempo' as const,
-        actionLabel: 'Open Tempo'
+        title: 'Work block done. Time for a break',
+        body: `Your ${minutes(notice.breakDurationMs)}-minute break is ready. Start it when you step away.`,
+        action: 'start_next' as const,
+        actionLabel: 'Start break'
       }
     case 'break_complete':
       return notice.goal ? {
-        title: 'Break complete',
-        body: `Back to “${notice.goal}”. Your next work block has started.`,
-        action: 'open_tempo' as const,
-        actionLabel: 'Open Tempo'
+        title: 'Break is over',
+        body: `Start your next block for “${notice.goal}” when you are ready.`,
+        action: 'start_next' as const,
+        actionLabel: 'Start next block'
       } : {
-        title: 'Break complete',
+        title: 'Break is over',
         body: 'Choose one clear goal for your next Pomodoro block.',
         action: 'set_next_goal' as const,
         actionLabel: 'Set next goal'

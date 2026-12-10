@@ -67,7 +67,7 @@ const focusPhaseSchema = new Schema(
     state: {
       type: String,
       required: true,
-      enum: ['awaiting_goal', 'running', 'suspended', 'completed'],
+      enum: ['awaiting_goal', 'awaiting_start', 'running', 'suspended', 'completed'],
     },
     productiveMs: { type: Number, default: 0 },
     distractedMs: { type: Number, default: 0 },
@@ -96,6 +96,19 @@ const focusRunSchema = new Schema(
       checkpointAtMs: { type: Number, default: null },
       // Counts up with no planned length: the work target is only a 12-hour cap.
       openEnded: { type: Boolean, default: false },
+    },
+    // The cycle lengths the run was started with (Pomodoro only).
+    pomodoro: {
+      type: new Schema(
+        {
+          workMinutes: { type: Number, required: true },
+          shortBreakMinutes: { type: Number, required: true },
+          longBreakMinutes: { type: Number, required: true },
+          blocksBeforeLongBreak: { type: Number, required: true },
+        },
+        { _id: false }
+      ),
+      default: null,
     },
     startedAtMs: { type: Number, required: true },
     completedAtMs: { type: Number, default: null },

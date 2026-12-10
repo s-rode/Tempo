@@ -130,6 +130,9 @@ export function MainAppContent() {
   const pauseFocusMutation = trpc.focusRuntime.pause.useMutation()
   const resumeFocusMutation = trpc.focusRuntime.resume.useMutation()
   const skipBreakMutation = trpc.focusRuntime.skipBreak.useMutation()
+  const startNextPhaseMutation = trpc.focusRuntime.startNextPhase.useMutation()
+  const addPhaseTimeMutation = trpc.focusRuntime.addPhaseTime.useMutation()
+  const restartPomodoroMutation = trpc.focusRuntime.restartPomodoro.useMutation()
   const endFocusMutation = trpc.focusRuntime.endRun.useMutation()
   const finishTaskMutation = trpc.focusRuntime.finishTaskSession.useMutation()
   const addSessionTimeMutation = trpc.focusRuntime.addSessionTime.useMutation()
@@ -230,7 +233,9 @@ export function MainAppContent() {
   const runtimeSuspensionReasons: string[] = focusRuntime?.suspension?.reasons || []
   const runtimeCapturePaused =
     runtimeSuspensionReasons.some((reason) =>
-      ['manual_pause', 'pomodoro_break', 'long_break', 'awaiting_goal'].includes(reason)
+      ['manual_pause', 'pomodoro_break', 'long_break', 'awaiting_goal', 'awaiting_start'].includes(
+        reason
+      )
     ) || Boolean(notchPause && notchPause.untilMs > Date.now())
 
   useEffect(() => {
@@ -257,6 +262,10 @@ export function MainAppContent() {
         focusRuntimeUtils.focusRuntime.getState.setData({ token }, runtime)
         void focusRuntimeUtils.focusRuntime.getState.invalidate()
       }
+      const showCommandError = (error: { message: string }) => {
+        void focusRuntimeUtils.focusRuntime.getState.invalidate()
+        toast({ title: 'Could not update the session', description: error.message, variant: 'destructive' })
+      }
       if (command.action === 'pause' && command.durationMinutes) {
         const startedAtMs = Date.now()
         setNotchPause({ startedAtMs, untilMs: startedAtMs + command.durationMinutes * 60_000 })
@@ -274,11 +283,33 @@ export function MainAppContent() {
             }
           }
         )
+      } else if (command.action === 'pause') {
+        // From the menu bar: a pause until resumed, as with Pause in the queue.
+        pauseFocusMutation.mutate({ token }, { onSuccess: syncRuntime })
       } else if (command.action === 'resume') {
         setNotchPause(null)
         resumeFocusMutation.mutate({ token }, { onSuccess: syncRuntime })
       } else if (command.action === 'skipBreak') {
-        skipBreakMutation.mutate({ token }, { onSuccess: syncRuntime })
+        skipBreakMutation.mutate({ token }, { onSuccess: syncRuntime, onError: showCommandError })
+      } else if (command.action === 'startNext') {
+        startNextPhaseMutation.mutate({ token }, { onSuccess: syncRuntime, onError: showCommandError })
+      } else if (command.action === 'addTime' && command.durationMinutes) {
+        addPhaseTimeMutation.mutate(
+          { token, minutes: command.durationMinutes },
+          { onSuccess: syncRuntime, onError: showCommandError }
+        )
+      } else if (command.action === 'restartPomodoro') {
+        restartPomodoroMutation.mutate(
+          { token },
+          {
+            onSuccess: (state) => {
+              syncRuntime(state)
+              void focusRuntimeUtils.focusRuntime.getTimelineRuns.invalidate()
+              void focusRuntimeUtils.goals.getActiveContext.invalidate()
+            },
+            onError: showCommandError
+          }
+        )
       } else if (command.action === 'endRun') {
         endFocusMutation.mutate({ token }, { onSuccess: syncRuntime })
       } else if (
@@ -325,6 +356,9 @@ export function MainAppContent() {
     pauseFocusMutation,
     resumeFocusMutation,
     skipBreakMutation,
+    startNextPhaseMutation,
+    addPhaseTimeMutation,
+    restartPomodoroMutation,
     endFocusMutation,
     finishTaskMutation,
     addSessionTimeMutation,

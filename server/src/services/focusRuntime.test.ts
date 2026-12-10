@@ -11,6 +11,11 @@ import {
   completeRun,
   shouldAwaitFreshSystemCapture,
   pauseManually,
+  startNextPhase,
+  skipBreakNow,
+  addPhaseTime,
+  restartPomodoro,
+  setSystemSuspensionState,
 } from './focusRuntime';
 
 const runtimeWith = (run: any): any => ({
@@ -68,7 +73,7 @@ describe('estimated task work time', () => {
     expect(runtime.transitionNotice.id).not.toBe(noticeId);
   });
 
-  test('task Pomodoro schedules exact 30/5/15 and automatically resumes after break', () => {
+  test('task Pomodoro schedules exact 30/5/15 and waits for each start', () => {
     const runtime = runtimeWith(createPomodoroRun('Flashcards', 1_000, source, 45, 45));
     expect(
       runtime.run.phases.map((phase: any) => [phase.kind, phase.plannedDurationMs / 60_000])
@@ -79,11 +84,17 @@ describe('estimated task work time', () => {
     ]);
     advanceRuntime(runtime, 1_000 + 30 * 60_000, { emitTransitionNotice: true });
     expect(runtime.run.currentPhaseIndex).toBe(1);
+    expect(runtime.run.phases[1].state).toBe('awaiting_start');
+    expect(startNextPhase(runtime, 1_000 + 30 * 60_000)).toBe(true);
     advanceRuntime(runtime, 1_000 + 35 * 60_000, { emitTransitionNotice: true });
     expect(runtime.run.currentPhaseIndex).toBe(2);
+    expect(runtime.run.phases[2].state).toBe('awaiting_start');
+    // Coming back late never charges the wait as work.
+    expect(startNextPhase(runtime, 1_000 + 40 * 60_000)).toBe(true);
     expect(runtime.run.phases[2].state).toBe('running');
     expect(runtime.run.phases[2].goal).toBe('Flashcards');
-    advanceRuntime(runtime, 1_000 + 50 * 60_000, { emitTransitionNotice: true });
+    expect(runtime.run.phases[2].todayPlanTask).toEqual(source);
+    advanceRuntime(runtime, 1_000 + 55 * 60_000, { emitTransitionNotice: true });
     expect(runtime.run.state).toBe('active');
     expect(runtime.transitionNotice.kind).toBe('task_target_reached');
     expect(runtime.run.phases.length).toBe(3);
@@ -92,7 +103,10 @@ describe('estimated task work time', () => {
   test('90-minute task Pomodoro completes three work blocks without a final break', () => {
     const runtime = runtimeWith(createPomodoroRun('Algorithms', 1_000, source, 90, 90));
     const boundaries = [30, 35, 65, 70, 100].map((minutes) => 1_000 + minutes * 60_000);
-    for (const at of boundaries) advanceRuntime(runtime, at, { emitTransitionNotice: true });
+    for (const at of boundaries) {
+      advanceRuntime(runtime, at, { emitTransitionNotice: true });
+      startNextPhase(runtime, at);
+    }
     expect(runtime.run.currentPhaseIndex).toBe(4);
     expect(runtime.run.phases.length).toBe(5);
     expect(runtime.run.state).toBe('active');
@@ -335,7 +349,9 @@ describe('focus transition notices', () => {
     advanceRuntime(runtime, 2_000, { emitTransitionNotice: true });
 
     expect(runtime.run.currentPhaseIndex).toBe(1);
-    expect(runtime.run.phases[1].state).toBe('running');
+    expect(runtime.run.phases[1].state).toBe('awaiting_start');
+    expect(runtimeSnapshot(runtime, 2_000).suspension.reasons).toContain('awaiting_start');
+    expect(runtimeSnapshot(runtime, 2_000).trackingState).toBe('paused');
     expect(runtime.transitionNotice).toMatchObject({
       kind: 'break_started',
       goal: 'Solve practice problems',
@@ -356,7 +372,7 @@ describe('focus transition notices', () => {
 
     expect(runtime.run.currentPhaseIndex).toBe(2);
     expect(runtime.run.phases[2].state).toBe('awaiting_goal');
-    expect(runtime.transitionNotice).toMatchObject({ kind: 'break_complete', goal: null });
+    expect(runtime.transitionNotice).toMatchObject({ kind: 'break_complete', goal: 'First block' });
   });
 
   test('only the final long break completes a Pomodoro run', () => {
@@ -462,5 +478,187 @@ describe('pausing a task until resumed', () => {
     runtime.manualPauseUntilMs = null;
     resumePhase(runtime, 100_400);
     expect(runtime.run.phases[0].pauses).toHaveLength(1);
+  });
+});
+
+const T = 1_000_000_000;
+const at = (minutes: number) => T + minutes * 60_000;
+
+describe('Pomodoro controls', () => {
+  const finishFirstBlock = () => {
+    const run = createPomodoroRun('Write outline', T);
+    const runtime = runtimeWith(run);
+    advanceRuntime(runtime, at(30), { emitTransitionNotice: true });
+    return runtime;
+  };
+
+  test('the next block continues the last goal with one click', () => {
+    const runtime = finishFirstBlock();
+    expect(startNextPhase(runtime, at(31))).toBe(true);
+    expect(runtime.acknowledgedTransitionNoticeId).toBe(runtime.transitionNotice.id);
+    advanceRuntime(runtime, at(36), { emitTransitionNotice: true });
+    expect(runtime.transitionNotice.kind).toBe('break_complete');
+    expect(runtime.run.phases[2].state).toBe('awaiting_goal');
+    expect(startNextPhase(runtime, at(50))).toBe(true);
+    const block = runtime.run.phases[2];
+    expect(block).toMatchObject({ state: 'running', goal: 'Write outline', startedAtMs: at(50) });
+    expect(block.goalHistory).toEqual([
+      { goal: 'Write outline', todayPlanTask: null, contextList: null, startedAtMs: at(50) },
+    ]);
+    expect(startNextPhase(runtime, at(50))).toBe(false);
+  });
+
+  test('skipping a break starts the next block at once', () => {
+    const runtime = finishFirstBlock();
+    expect(skipBreakNow(runtime, at(31))).toBe(true);
+    expect(runtime.run.phases[1]).toMatchObject({ state: 'completed', activeElapsedMs: 0 });
+    expect(runtime.run.currentPhaseIndex).toBe(2);
+    expect(runtime.run.phases[2]).toMatchObject({ state: 'running', goal: 'Write outline' });
+
+    const midBreak = finishFirstBlock();
+    startNextPhase(midBreak, at(30));
+    expect(skipBreakNow(midBreak, at(32))).toBe(true);
+    expect(midBreak.run.phases[1].activeElapsedMs).toBe(2 * 60_000);
+    expect(midBreak.run.phases[2].runningSinceMs).toBe(at(32));
+  });
+
+  test('adds five minutes to a work block or a break from the click on', () => {
+    const runtime = runtimeWith(createPomodoroRun('Write outline', T));
+    expect(addPhaseTime(runtime, 5, at(10))).toBe(true);
+    expect(runtimeSnapshot(runtime, at(10)).phaseRemainingMs).toBe(25 * 60_000);
+    advanceRuntime(runtime, at(34), { emitTransitionNotice: true });
+    expect(runtime.run.currentPhaseIndex).toBe(0);
+    advanceRuntime(runtime, at(35), { emitTransitionNotice: true });
+    expect(runtime.run.currentPhaseIndex).toBe(1);
+    startNextPhase(runtime, at(35));
+    expect(addPhaseTime(runtime, 5, at(36))).toBe(true);
+    expect(runtimeSnapshot(runtime, at(36)).phaseRemainingMs).toBe(9 * 60_000);
+
+    const waiting = runtimeWith(createPomodoroRun('Write outline', T));
+    waiting.run.currentPhaseIndex = 2;
+    waiting.run.phases[2].state = 'awaiting_goal';
+    expect(addPhaseTime(waiting, 5, at(1))).toBe(false);
+  });
+
+  test('adding time to a planned task block moves its work target too', () => {
+    const runtime = runtimeWith(
+      createPomodoroRun('Flashcards', T, { taskId: 'task-1', dateKey: '2026-12-10' }, 45, 45)
+    );
+    expect(addPhaseTime(runtime, 5, at(1))).toBe(true);
+    expect(runtime.run.taskTarget.workTargetMs).toBe(50 * 60_000);
+  });
+
+  test('restart goes back to block 1 of 4 with the same goal', () => {
+    const runtime = finishFirstBlock();
+    startNextPhase(runtime, at(30));
+    const restarted = restartPomodoro(runtime, at(32));
+    expect(restarted).not.toBeNull();
+    expect(restarted!.finished.state).toBe('cancelled');
+    expect(restarted!.next.phases.length).toBe(8);
+    expect(restarted!.next.currentPhaseIndex).toBe(0);
+    expect(restarted!.next.phases[0]).toMatchObject({
+      state: 'running',
+      goal: 'Write outline',
+      runningSinceMs: at(32),
+    });
+    expect(restartPomodoro(runtimeWith(createCustomRun('Focus', 30, T)), at(1))).toBeNull();
+  });
+
+  test('restarting a planned task keeps only the work that is left', () => {
+    const runtime = runtimeWith(
+      createPomodoroRun('Flashcards', T, { taskId: 'task-1', dateKey: '2026-12-10' }, 90, 90)
+    );
+    const restarted = restartPomodoro(runtime, at(20))!;
+    expect(restarted.next.taskTarget!.workTargetMs).toBe(70 * 60_000);
+    expect(restarted.next.phases[0].todayPlanTask).toMatchObject({ taskId: 'task-1' });
+  });
+});
+
+describe('sleep and lock during a Pomodoro', () => {
+  test('work freezes while the Mac sleeps', () => {
+    const runtime = runtimeWith(createPomodoroRun('Write outline', T));
+    setSystemSuspensionState(runtime, 'sleep', at(10));
+    expect(runtimeSnapshot(runtime, at(60)).phaseRemainingMs).toBe(20 * 60_000);
+    expect(advanceRuntime(runtime, at(60), { emitTransitionNotice: true })).toBeNull();
+    expect(runtime.run.currentPhaseIndex).toBe(0);
+  });
+
+  test('a break keeps counting down and ends on time while away', () => {
+    const runtime = runtimeWith(createPomodoroRun('Write outline', T));
+    advanceRuntime(runtime, at(30), { emitTransitionNotice: true });
+    startNextPhase(runtime, at(30));
+    setSystemSuspensionState(runtime, 'lock', at(31));
+    setSystemSuspensionState(runtime, 'sleep', at(32));
+    expect(runtime.run.phases[1].state).toBe('running');
+    expect(runtimeSnapshot(runtime, at(33)).phaseRemainingMs).toBe(2 * 60_000);
+    advanceRuntime(runtime, at(45), { emitTransitionNotice: true });
+    expect(runtime.run.phases[1].completedAtMs).toBe(at(35));
+    expect(runtime.transitionNotice).toMatchObject({ kind: 'break_complete', occurredAtMs: at(35) });
+    // Back at the desk, the next block still waits to be started.
+    setSystemSuspensionState(runtime, 'wake', at(45));
+    setSystemSuspensionState(runtime, 'unlock', at(45));
+    expect(runtime.run.phases[2].state).toBe('awaiting_goal');
+    expect(runtime.awaitingSystemResumeCapture).toBe(false);
+  });
+
+  test('a wake during a break does not restart its clock', () => {
+    const runtime = runtimeWith(createPomodoroRun('Write outline', T));
+    advanceRuntime(runtime, at(30), { emitTransitionNotice: true });
+    startNextPhase(runtime, at(30));
+    setSystemSuspensionState(runtime, 'sleep', at(31));
+    setSystemSuspensionState(runtime, 'wake', at(33));
+    expect(runtime.run.phases[1].runningSinceMs).toBe(at(30));
+    expect(runtimeSnapshot(runtime, at(33)).phaseRemainingMs).toBe(2 * 60_000);
+  });
+});
+
+describe('Pomodoro lengths from Settings', () => {
+  const lengths = { workMinutes: 50, shortBreakMinutes: 10, longBreakMinutes: 20, blocksBeforeLongBreak: 3 };
+
+  test('a cycle uses the chosen lengths and number of blocks', () => {
+    const run = createPomodoroRun('Deep work', T, null, null, null, null, lengths);
+    expect(run.phases.map((phase: any) => [phase.kind, phase.plannedDurationMs / 60_000])).toEqual([
+      ['work', 50],
+      ['short_break', 10],
+      ['work', 50],
+      ['short_break', 10],
+      ['work', 50],
+      ['long_break', 20],
+    ]);
+    expect(run.pomodoro).toEqual(lengths);
+  });
+
+  test('the defaults stay 30/5/30 with four blocks', () => {
+    const run = createPomodoroRun('Deep work', T);
+    expect(run.phases.length).toBe(8);
+    expect(run.phases[7]).toMatchObject({ kind: 'long_break', plannedDurationMs: 30 * 60_000 });
+  });
+
+  test('a planned task splits into blocks of the chosen length', () => {
+    const run = createPomodoroRun('Essay', T, { taskId: 'task-1', dateKey: '2026-12-10' }, 120, 120, null, lengths);
+    expect(run.phases.map((phase: any) => [phase.kind, phase.plannedDurationMs / 60_000])).toEqual([
+      ['work', 50],
+      ['short_break', 10],
+      ['work', 50],
+      ['short_break', 10],
+      ['work', 20],
+    ]);
+  });
+
+  test('restart keeps the lengths of the run', () => {
+    const runtime = runtimeWith(createPomodoroRun('Deep work', T, null, null, null, null, lengths));
+    const restarted = restartPomodoro(runtime, at(5))!;
+    expect(restarted.next.phases.length).toBe(6);
+    expect(restarted.next.phases[0].plannedDurationMs).toBe(50 * 60_000);
+  });
+
+  test('out-of-range values are clamped', () => {
+    const run = createPomodoroRun('Deep work', T, null, null, null, null, {
+      workMinutes: 1,
+      shortBreakMinutes: 99,
+      longBreakMinutes: 20,
+      blocksBeforeLongBreak: 2,
+    });
+    expect(run.pomodoro).toEqual({ workMinutes: 5, shortBreakMinutes: 30, longBreakMinutes: 20, blocksBeforeLongBreak: 2 });
   });
 });
