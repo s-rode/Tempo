@@ -124,7 +124,7 @@ const api = {
           id: string
           title: string
           body: string
-          action: 'open_tempo' | 'set_next_goal'
+          action: 'open_tempo' | 'set_next_goal' | 'start_next'
           actionLabel: string
           playFallbackChime: boolean
         }
@@ -160,7 +160,16 @@ const api = {
   },
   onFloatingFocusCommand: (
     callback: (command: {
-      action: 'pause' | 'resume' | 'skipBreak' | 'endRun' | 'finishTask' | 'extendSession'
+      action:
+        | 'pause'
+        | 'resume'
+        | 'skipBreak'
+        | 'endRun'
+        | 'finishTask'
+        | 'extendSession'
+        | 'startNext'
+        | 'addTime'
+        | 'restartPomodoro'
       durationMinutes?: number
       noticeId?: string
     }) => void
@@ -168,7 +177,16 @@ const api = {
     const listener = (
       _event: Electron.IpcRendererEvent,
       command: {
-        action: 'pause' | 'resume' | 'skipBreak' | 'endRun' | 'finishTask' | 'extendSession'
+        action:
+        | 'pause'
+        | 'resume'
+        | 'skipBreak'
+        | 'endRun'
+        | 'finishTask'
+        | 'extendSession'
+        | 'startNext'
+        | 'addTime'
+        | 'restartPomodoro'
         durationMinutes?: number
         noticeId?: string
       }
