@@ -63,16 +63,24 @@ func connectToTempo() -> Bool {
   return true
 }
 
-func forward(_ data: Data) {
-  guard connectToTempo() else { return }
+func sendLine(_ data: Data) -> Bool {
+  guard connectToTempo() else { return false }
   let sent = data.withUnsafeBytes { bytes -> ssize_t in
     guard let base = bytes.baseAddress else { return -1 }
     return send(tempoSocket, base, bytes.count, 0)
   }
   guard sent >= 0, send(tempoSocket, "\n", 1, 0) >= 0 else {
     closeTempoSocket()
-    return
+    return false
   }
+  return true
+}
+
+func forward(_ data: Data) {
+  // When Tempo restarts, the old connection only fails on this send. Retry
+  // once on a fresh connection so the page is not lost and Tempo sees the
+  // companion again right away.
+  if !sendLine(data) { _ = sendLine(data) }
 }
 
 var buffer = Data()
