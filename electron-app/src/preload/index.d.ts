@@ -42,6 +42,13 @@ export interface ActiveWindowDetails {
 }
 
 // Define a more specific type for ipcRenderer if BaseElectronAPI is not sufficient
+export interface FirefoxCompanionStatus {
+  connection: 'connected' | 'disconnected' | 'never_connected'
+  lastPageAtMs: number | null
+  sinceMs: number
+  usingScreenCapture: boolean
+}
+
 interface CustomIpcRenderer extends BaseElectronAPI['ipcRenderer'] {
   removeListener: (channel: string, listener: (...args: any[]) => void) => void
   // Potentially include other methods like on, send, invoke if they also need explicit typing
@@ -123,6 +130,8 @@ declare global {
         title: string
         navigationFingerprint: string
       }) => void
+      getFirefoxCompanionStatus: () => Promise<FirefoxCompanionStatus | null>
+      onFirefoxCompanionStatus: (callback: (status: FirefoxCompanionStatus) => void) => () => void
       onFirefoxNavigationState: (
         callback: (state: {
           reason: 'activation' | 'navigation' | 'reload' | 'title_change' | 'content_change'
@@ -154,6 +163,7 @@ declare global {
             | 'previous-day'
             | 'next-day'
             | 'go-to-today'
+            | 'firefox-companion'
         ) => void
       ) => () => void
       onDisplayRecategorizePage: (callback: (category: Category) => void) => () => void

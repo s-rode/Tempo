@@ -18,7 +18,7 @@ import {
 import { SettingsPage } from './pages/SettingsPage'
 import { AnalysisPage } from './pages/AnalysisPage'
 import { PlanPage } from './pages/PlanPage'
-import { type FirefoxCompanionState } from './components/FirefoxCompanionStatus'
+import { type FirefoxCompanionStatusSnapshot } from './components/FirefoxCompanionStatus'
 import { TempoSidebar, type TempoPage } from './components/TempoSidebar'
 import { TempoToolbar } from './components/TempoToolbar'
 import { PaneResizeHandle } from './components/layout/PaneResizeHandle'
@@ -90,8 +90,9 @@ export function MainAppContent() {
   const [notchPause, setNotchPause] = useState<{ startedAtMs: number; untilMs: number } | null>(
     null
   )
-  const [firefoxCompanionState, setFirefoxCompanionState] =
-    useState<FirefoxCompanionState>('not_detected')
+  const [firefoxCompanionStatus, setFirefoxCompanionStatus] =
+    useState<FirefoxCompanionStatusSnapshot | null>(null)
+  const [firefoxDetailsOpen, setFirefoxDetailsOpen] = useState(false)
 
   // Keep a useful detail area even at the window's minimum width. A sidebar
   // should feel freely resizable, but must not be able to starve its content.
@@ -598,10 +599,21 @@ export function MainAppContent() {
   }
 
   useEffect(() => {
+    let cancelled = false
+    void window.api?.getFirefoxCompanionStatus?.().then((status) => {
+      if (!cancelled && status) setFirefoxCompanionStatus(status)
+    })
+    const unsubscribe = window.api?.onFirefoxCompanionStatus?.(setFirefoxCompanionStatus)
+    return () => {
+      cancelled = true
+      unsubscribe?.()
+    }
+  }, [])
+
+  useEffect(() => {
     if (!window.api?.onFirefoxNavigationState) return () => {}
     return window.api.onFirefoxNavigationState((state) => {
       firefoxSiteIdentitiesRef.current.remember(state.pageCorrectionKey, state.siteIdentity)
-      setFirefoxCompanionState('connected')
       const contexts = firefoxPageContextRef.current
       const now = Date.now()
       for (const [fingerprint, context] of contexts) {
@@ -769,14 +781,12 @@ export function MainAppContent() {
             if (sequence !== currentCaptureSequenceRef.current) return
             if (result.reused) {
               firefoxPageContextRef.current.delete(details.navigationFingerprint!)
-              setFirefoxCompanionState('cache_hit')
               void trpcUtils.activeWindowEvents.getLatestEvent.cancel()
               trpcUtils.activeWindowEvents.getLatestEvent.setData({ token }, result.event)
               requestEventsRefresh(() => void trpcUtils.activeWindowEvents.getEventsForDateRange.invalidate())
               trpcUtils.analytics.getPeriod.invalidate()
               finishCapture(true)
             } else {
-              setFirefoxCompanionState('cache_miss')
               classifyDomOrCapture()
             }
           })
@@ -921,6 +931,10 @@ export function MainAppContent() {
       )
         setActivePage(command)
       if (command === 'toggle-sidebar') setSidebarCollapsed((collapsed) => !collapsed)
+      if (command === 'firefox-companion') {
+        setSidebarCollapsed(false)
+        setFirefoxDetailsOpen(true)
+      }
       if (command === 'start-focus') setFocusOpenRequest((request) => request + 1)
       if (command === 'pause-or-resume') setFocusQuickActionRequest((request) => request + 1)
       if (command === 'set-today-plan') {
@@ -957,7 +971,9 @@ export function MainAppContent() {
               activePage={activePage}
               onNavigate={setActivePage}
               collapsed={sidebarCollapsed}
-              firefoxState={firefoxCompanionState}
+              firefoxStatus={firefoxCompanionStatus}
+              firefoxDetailsOpen={firefoxDetailsOpen}
+              onFirefoxDetailsOpenChange={setFirefoxDetailsOpen}
               showPlan={plannerSource?.source === 'planner'}
             />
           </div>

@@ -2,6 +2,13 @@ import { electronAPI } from '@electron-toolkit/preload'
 import { contextBridge, ipcRenderer } from 'electron'
 import { ActiveWindowDetails, Category } from 'shared/dist/types.js'
 
+type FirefoxCompanionStatusSnapshot = {
+  connection: 'connected' | 'disconnected' | 'never_connected'
+  lastPageAtMs: number | null
+  sinceMs: number
+  usingScreenCapture: boolean
+}
+
 // Permission types and status enums (match the native layer)
 export enum PermissionType {
   Accessibility = 0,
@@ -204,6 +211,14 @@ const api = {
     title: string
     navigationFingerprint: string
   }) => ipcRenderer.send('capture-firefox-navigation', state),
+  getFirefoxCompanionStatus: (): Promise<FirefoxCompanionStatusSnapshot | null> =>
+    ipcRenderer.invoke('get-firefox-companion-status'),
+  onFirefoxCompanionStatus: (callback: (status: FirefoxCompanionStatusSnapshot) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, status: FirefoxCompanionStatusSnapshot) =>
+      callback(status)
+    ipcRenderer.on('firefox-companion-status', listener)
+    return () => ipcRenderer.removeListener('firefox-companion-status', listener)
+  },
   onFirefoxNavigationState: (
     callback: (state: {
       reason: 'activation' | 'navigation' | 'reload' | 'title_change' | 'content_change'
@@ -254,6 +269,7 @@ const api = {
         | 'previous-day'
         | 'next-day'
         | 'go-to-today'
+        | 'firefox-companion'
     ) => void
   ) => {
     const listener = (
@@ -274,6 +290,7 @@ const api = {
         | 'previous-day'
         | 'next-day'
         | 'go-to-today'
+        | 'firefox-companion'
     ) => callback(command)
     ipcRenderer.on('tempo-desktop-command', listener)
     return () => ipcRenderer.removeListener('tempo-desktop-command', listener)
