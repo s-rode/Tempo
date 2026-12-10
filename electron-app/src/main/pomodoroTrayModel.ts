@@ -139,7 +139,7 @@ export function trayMenu(status: FloatingStatusUpdate | null, now: number): Tray
   const goal = status.phaseGoal?.trim() || null
   const entries: TrayMenuEntry[] = []
   const restart: TrayMenuEntry[] = pomodoro
-    ? [{ type: 'item', label: 'Restart Pomodoro (back to 1 of 4)', command: { action: 'restartPomodoro' } }]
+    ? [{ type: 'item', label: 'Restart Pomodoro (Back to Block 1)', command: { action: 'restartPomodoro' } }]
     : []
   const end: TrayMenuEntry = { type: 'item', label: 'End Session', command: { action: 'endRun' } }
   const addFive: TrayMenuEntry = {

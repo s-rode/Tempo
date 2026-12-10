@@ -21,6 +21,7 @@ import {
 } from '../components/settings/SettingsLayout'
 import { ThemeSwitcher } from '../components/settings/ThemeSwitcher'
 import { TimerDisplaySettings } from '../components/settings/TimerDisplaySettings'
+import { PomodoroSettingsSection } from '../components/settings/PomodoroSettings'
 import { RemindersSettings } from '../components/RemindersPanel'
 import { Button } from '../components/ui/button'
 
@@ -106,6 +107,7 @@ export function SettingsPage({
               <FocusComparisonSettings />
             </SettingsSection>
             <TimerDisplaySettings />
+            <PomodoroSettingsSection />
             <SettingsSection
               title="Troubleshooting"
               footer="Your history, focus session and timer settings are kept."

@@ -5,6 +5,7 @@ import { toast } from '../hooks/use-toast'
 import { trpc } from '../utils/trpc'
 import { scheduleGoalProfileRefresh } from '../lib/goalProfileRefresh'
 import { pomodoroSummary } from '../lib/taskEstimate'
+import { resolvePomodoroSettings } from 'shared'
 import { Button } from './ui/button'
 import { DurationSlider } from './ui/DurationSlider'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
@@ -30,6 +31,10 @@ export function PlanTaskStartPopover({
 }): ReactElement {
   const { token } = useAuth()
   const utils = trpc.useContext()
+  const { data: appSettings } = trpc.user.getElectronAppSettings.useQuery(
+    { token: token || '' },
+    { enabled: !!token }
+  )
   const [duration, setDuration] = useState(task.estimatedMinutes ?? 30)
   useEffect(() => {
     if (open) setDuration(task.estimatedMinutes ?? 30)
@@ -123,7 +128,7 @@ export function PlanTaskStartPopover({
           )}
           {!isWaitingForGoal && duration >= 1 && duration <= 720 && (
             <p className="text-xs text-muted-foreground">
-              Pomodoro: {pomodoroSummary(duration)}. Breaks do not count toward work time.
+              Pomodoro: {pomodoroSummary(duration, resolvePomodoroSettings(appSettings?.pomodoro))}. Breaks do not count toward work time.
             </p>
           )}
           <div className="flex justify-end gap-2">

@@ -7,6 +7,7 @@ import { trpc } from '../utils/trpc'
 import { useRemindersAvailable } from '../hooks/useReminders'
 import { scheduleGoalProfileRefresh } from '../lib/goalProfileRefresh'
 import { displayMinutes, pomodoroSummary } from '../lib/taskEstimate'
+import { resolvePomodoroSettings } from 'shared'
 import { Button } from './ui/button'
 import { DurationSlider } from './ui/DurationSlider'
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover'
@@ -97,6 +98,11 @@ export function FocusRuntimeControls({
     { enabled: !!token && open && dashboardVisible, refetchInterval: 60_000 }
   )
   const remindersAvailable = useRemindersAvailable()
+  const { data: appSettings } = trpc.user.getElectronAppSettings.useQuery(
+    { token: token || '' },
+    { enabled: !!token }
+  )
+  const pomodoroLengths = resolvePomodoroSettings(appSettings?.pomodoro)
   const { data: reminderStatus } = trpc.reminders.getStatus.useQuery(
     { token: token || '' },
     { enabled: !!token && open && dashboardVisible && remindersAvailable }
@@ -278,6 +284,11 @@ export function FocusRuntimeControls({
   const isWaitingForGoal = phase?.state === 'awaiting_goal'
   const isAwaitingStart = phase?.state === 'awaiting_start'
   const breakReady = isAwaitingStart && phase?.kind !== 'work'
+  const runPhases = activeRun?.phases || []
+  const blockNumber = runPhases
+    .slice(0, (activeRun?.currentPhaseIndex ?? 0) + 1)
+    .filter((entry) => entry.kind === 'work').length
+  const blockCount = runPhases.filter((entry) => entry.kind === 'work').length
   const lastWorkGoal =
     [...(activeRun?.phases || [])]
       .slice(0, (activeRun?.currentPhaseIndex ?? 0) + 1)
@@ -505,7 +516,7 @@ export function FocusRuntimeControls({
               duration >= 1 &&
               duration <= 720 && (
                 <p className="text-xs text-muted-foreground">
-                  Pomodoro: {pomodoroSummary(duration)}. Breaks are additional.
+                  Pomodoro: {pomodoroSummary(duration, pomodoroLengths)}. Breaks are additional.
                 </p>
               )}
             <div className="flex justify-end gap-2">
@@ -603,7 +614,7 @@ export function FocusRuntimeControls({
                       : activeRun.kind === 'pomodoro'
                         ? taskProgress
                           ? 'Planned task · Pomodoro'
-                          : `Pomodoro ${Math.ceil((activeRun.currentPhaseIndex + 1) / 2)} of 4`
+                          : `Pomodoro ${blockNumber} of ${blockCount}`
                         : 'Focus session'}
                 </p>
                 <p className="mt-0.5 truncate text-xs text-muted-foreground">
@@ -722,7 +733,7 @@ export function FocusRuntimeControls({
                   variant="outline"
                   size="sm"
                   disabled={busy}
-                  title="Start over at block 1 of 4 with the same goal"
+                  title="Start over at block 1 with the same goal"
                   onClick={() => restartPomodoro.mutate({ token })}
                 >
                   <RotateCcw size={15} />

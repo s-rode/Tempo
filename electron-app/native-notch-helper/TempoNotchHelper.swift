@@ -131,6 +131,9 @@ struct StatusPayload: Codable {
   var pullBackAfterMs: Double? = nil
   /// awaiting_goal, awaiting_start, running, suspended or completed.
   var phaseState: String? = nil
+  /// The current work block, counted from 1, and the blocks in the cycle.
+  var workBlockNumber: Int? = nil
+  var workBlockCount: Int? = nil
 }
 
 struct CommandEnvelope: Codable {
@@ -1617,12 +1620,15 @@ struct NotchRootView: View {
     if controller.status.trackingState == "break" { return .orange }
     return .green
   }
+  private var pomodoroBlockNumber: Int {
+    controller.status.workBlockNumber ?? ((controller.status.phaseIndex ?? 0) / 2 + 1)
+  }
   private var compactSessionTitle: String {
     if controller.status.trackingState == "paused" { return "PAUSED" }
     if controller.status.trackingState == "break" { return "BREAK" }
     if controller.status.taskCheckpointReached == true { return "DECIDE" }
     if controller.status.runtimeMode == "pomodoro" {
-      return "POMO \((controller.status.phaseIndex ?? 0) / 2 + 1)/4"
+      return "POMO \(pomodoroBlockNumber)/\(controller.status.workBlockCount ?? 4)"
     }
     return "FOCUS"
   }
@@ -2095,7 +2101,7 @@ struct NotchRootView: View {
     if reasons.contains("awaiting_system_resume") { return "Resuming — rechecking the frontmost app" }
     if controller.status.trackingState == "break" { return controller.status.phaseKind == "long_break" ? "Long break" : "Short break" }
     if controller.status.trackingState == "paused" { return "Tempo paused" }
-    if controller.status.runtimeMode == "pomodoro" { return "Pomodoro \((controller.status.phaseIndex ?? 0) / 2 + 1)" }
+    if controller.status.runtimeMode == "pomodoro" { return "Pomodoro \(pomodoroBlockNumber)" }
     return controller.status.runtimeMode == "custom" ? "Focus session" : ""
   }
 }
