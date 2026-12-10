@@ -163,6 +163,23 @@ browser.runtime.onMessage.addListener((message, sender) => {
   return undefined
 })
 
+// The native host only opens its socket to Tempo when a message passes
+// through it, and it notices a restarted Tempo only on its next send. Without
+// traffic, Tempo would show the companion as missing until the next tab event.
+// A small heartbeat (no page data) keeps the connection current both ways.
+const HEARTBEAT_MS = 10_000
+function heartbeat() {
+  const native = connect()
+  if (!native) return
+  try {
+    native.postMessage({ type: 'heartbeat' })
+  } catch (_) {
+    port = null
+  }
+}
+heartbeat()
+setInterval(heartbeat, HEARTBEAT_MS)
+
 browser.tabs.query({ active: true, currentWindow: true }).then((tabs) => {
   if (tabs[0]) void rememberTab(tabs[0].id, 'activation')
 })
