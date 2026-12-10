@@ -11,6 +11,12 @@ export function OnboardingModal({ onComplete }: { onComplete: () => void }) {
   const [accessibility, setAccessibility] = useState<number | null>(null)
   const [requesting, setRequesting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [signedFirefoxCompanion, setSignedFirefoxCompanion] = useState(false)
+  useEffect(() => {
+    void window.api
+      ?.hasSignedFirefoxCompanion?.()
+      .then((available) => setSignedFirefoxCompanion(Boolean(available)))
+  }, [])
   const complete = trpc.auth.markOnboardingComplete.useMutation()
   const headings = [
     'Welcome to Tempo',
@@ -138,11 +144,18 @@ export function OnboardingModal({ onComplete }: { onComplete: () => void }) {
                     unavailable, optional in-memory OCR can supply context. Raw page evidence is not
                     retained.
                   </p>
-                  <p>
-                    For development, reveal the companion package, extract it, and load its manifest
-                    using Firefox extension debugging. Temporary loading must be repeated after
-                    browser restarts.
-                  </p>
+                  {signedFirefoxCompanion ? (
+                    <p>
+                      Reveal the companion and drag <code>Tempo-Firefox-Companion.xpi</code> onto a
+                      Firefox window, then click Add. Firefox keeps it installed after restarts.
+                    </p>
+                  ) : (
+                    <p>
+                      For development, reveal the companion package, extract it, and load its
+                      manifest using Firefox extension debugging. Temporary loading must be repeated
+                      after browser restarts.
+                    </p>
+                  )}
                   <div className="flex gap-2">
                     <Button
                       size="sm"

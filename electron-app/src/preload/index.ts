@@ -70,6 +70,8 @@ const api = {
   copyFirefoxRuntimeDebuggingAddress: () =>
     ipcRenderer.send('copy-firefox-runtime-debugging-address'),
   revealFirefoxCompanionPackage: () => ipcRenderer.send('reveal-firefox-companion-package'),
+  hasSignedFirefoxCompanion: (): Promise<boolean> =>
+    ipcRenderer.invoke('has-signed-firefox-companion'),
   onActiveWindowChanged: (callback: (details: ActiveWindowDetails) => void) => {
     const listener = (_event: Electron.IpcRendererEvent, details: ActiveWindowDetails) =>
       callback(details)

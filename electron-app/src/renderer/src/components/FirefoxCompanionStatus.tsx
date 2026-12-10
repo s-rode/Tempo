@@ -20,7 +20,8 @@ type Presentation = {
 
 export function describeFirefoxCompanion(
   status: FirefoxCompanionStatusSnapshot | null,
-  nowMs: number
+  nowMs: number,
+  signed = false
 ): Presentation {
   if (status?.connection === 'connected') {
     return {
@@ -37,8 +38,9 @@ export function describeFirefoxCompanion(
     return {
       label: 'Firefox companion off',
       headline: 'Firefox companion is off',
-      detail:
-        'Firefox restarted or the add-on was removed, so Tempo is reading Firefox with screen capture. That is the recording indicator in the menu bar. Load the companion again to switch back.',
+      detail: signed
+        ? 'The add-on is not running in Firefox, so Tempo is reading Firefox with screen capture. That is the recording indicator in the menu bar. Install the companion to switch back.'
+        : 'Firefox restarted or the add-on was removed, so Tempo is reading Firefox with screen capture. That is the recording indicator in the menu bar. Load the companion again to switch back.',
       dot: 'bg-amber-500',
       showSteps: true
     }
@@ -47,7 +49,9 @@ export function describeFirefoxCompanion(
     return {
       label: 'Firefox companion off',
       headline: 'Firefox companion disconnected',
-      detail: `Disconnected ${relativeTime(status.sinceMs, nowMs)}, usually because Firefox quit. Firefox forgets temporary add-ons when it restarts, so you may need to load it again.`,
+      detail: signed
+        ? `Disconnected ${relativeTime(status.sinceMs, nowMs)}, usually because Firefox quit. It reconnects when Firefox opens again.`
+        : `Disconnected ${relativeTime(status.sinceMs, nowMs)}, usually because Firefox quit. Firefox forgets temporary add-ons when it restarts, so you may need to load it again.`,
       dot: 'bg-muted-foreground/50',
       showSteps: true
     }
@@ -86,13 +90,23 @@ export function FirefoxCompanionStatus({
 }) {
   const [nowMs, setNowMs] = useState(() => Date.now())
   const [addressCopied, setAddressCopied] = useState(false)
+  const [signed, setSigned] = useState(false)
+  useEffect(() => {
+    let cancelled = false
+    void window.api?.hasSignedFirefoxCompanion?.().then((available) => {
+      if (!cancelled) setSigned(Boolean(available))
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [])
   useEffect(() => {
     setNowMs(Date.now())
     if (!open) return () => {}
     const timer = window.setInterval(() => setNowMs(Date.now()), 5_000)
     return () => window.clearInterval(timer)
   }, [open, status])
-  const current = describeFirefoxCompanion(status, nowMs)
+  const current = describeFirefoxCompanion(status, nowMs, signed)
 
   const copyDebuggingAddress = () => {
     window.api?.copyFirefoxRuntimeDebuggingAddress?.()
@@ -118,7 +132,37 @@ export function FirefoxCompanionStatus({
           <p className="text-sm font-semibold">{current.headline}</p>
         </div>
         <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">{current.detail}</p>
-        {current.showSteps && (
+        {current.showSteps && signed && (
+          <div className="mt-3 space-y-2 border-t border-border pt-3 text-xs">
+            <p className="font-medium text-foreground">Install the companion in Firefox</p>
+            <ol className="list-decimal space-y-1 pl-4 text-muted-foreground">
+              <li>
+                Reveal package shows <code>Tempo-Firefox-Companion.xpi</code> in Finder.
+              </li>
+              <li>Drag it onto a Firefox window and click Add.</li>
+              <li>Firefox keeps it installed after restarts, so this is needed only once.</li>
+            </ol>
+            <div className="flex flex-wrap gap-1.5 pt-1">
+              <button
+                type="button"
+                className={buttonClass}
+                onClick={() => window.api?.revealFirefoxCompanionPackage?.()}
+              >
+                <FolderOpen size={12} aria-hidden="true" />
+                Reveal package
+              </button>
+              <button
+                type="button"
+                className={buttonClass}
+                onClick={() => void window.api?.openFirefoxRuntimeDebugging?.()}
+              >
+                Open Firefox
+                <ExternalLink size={12} aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+        )}
+        {current.showSteps && !signed && (
           <div className="mt-3 space-y-2 border-t border-border pt-3 text-xs">
             <p className="font-medium text-foreground">Load the companion in Firefox</p>
             <ol className="list-decimal space-y-1 pl-4 text-muted-foreground">

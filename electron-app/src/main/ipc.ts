@@ -12,6 +12,7 @@ import {
   systemPreferences
 } from 'electron'
 import fs from 'fs/promises'
+import { existsSync } from 'fs'
 import { join } from 'path'
 import { Category } from 'shared/dist/types'
 import icon from '../../resources/icon.png?asset'
@@ -182,11 +183,20 @@ export function registerIpcHandlers(
   ipcMain.on('copy-firefox-runtime-debugging-address', () => {
     clipboard.writeText(FIREFOX_RUNTIME_DEBUGGING_URL)
   })
+  const firefoxCompanionDir = () =>
+    app.isPackaged
+      ? join(process.resourcesPath, 'firefox-extension')
+      : join(app.getAppPath(), 'build-resources', 'firefox-extension')
+  const signedFirefoxCompanionPath = () =>
+    join(firefoxCompanionDir(), 'Tempo-Firefox-Companion.xpi')
+  ipcMain.handle('has-signed-firefox-companion', () => existsSync(signedFirefoxCompanionPath()))
   ipcMain.on('reveal-firefox-companion-package', () => {
-    const packagePath = app.isPackaged
-      ? join(process.resourcesPath, 'firefox-extension', 'Tempo-Firefox-Companion-UNSIGNED.zip')
-      : join(app.getAppPath(), 'build-resources', 'firefox-extension', 'Tempo-Firefox-Companion-UNSIGNED.zip')
-    shell.showItemInFolder(packagePath)
+    const signed = signedFirefoxCompanionPath()
+    shell.showItemInFolder(
+      existsSync(signed)
+        ? signed
+        : join(firefoxCompanionDir(), 'Tempo-Firefox-Companion-UNSIGNED.zip')
+    )
   })
 
   ipcMain.handle('get-dashboard-visibility', (event) => {

@@ -80,7 +80,7 @@ function App() {
         if (!Notification.isSupported()) return
         const notification = new Notification({
           title: 'Firefox companion is off',
-          body: 'Tempo is reading Firefox with screen capture. Load the companion again in about:debugging.',
+          body: 'Tempo is reading Firefox with screen capture until the companion add-on runs again.',
           silent: true,
           actions: [{ type: 'button', text: 'Show steps' }]
         })

@@ -209,6 +209,7 @@ declare global {
       openFirefoxRuntimeDebugging: () => Promise<string>
       copyFirefoxRuntimeDebuggingAddress: () => void
       revealFirefoxCompanionPackage: () => void
+      hasSignedFirefoxCompanion: () => Promise<boolean>
       showNotification: (
         options:
           | {
