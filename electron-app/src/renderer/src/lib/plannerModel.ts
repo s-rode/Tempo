@@ -15,6 +15,11 @@ export interface PlannerTask {
   repeat?: RepeatRule | null
   /** The first day of the repeat, which sets the weekday of a weekly one. */
   repeatFromDateKey?: string | null
+  /**
+   * A preview of a repeating task's copy on an upcoming day. It is added for
+   * real when the day comes; until then changes go to the repeating task.
+   */
+  upcoming?: boolean
 }
 
 export type RepeatRule = 'daily' | 'weekdays' | 'weekly'
@@ -45,6 +50,8 @@ export interface PlannerDay {
   dateKey: string
   open: PlannerTask[]
   done: PlannerTask[]
+  /** Repeating tasks that will be added when this upcoming day comes. */
+  upcoming?: PlannerTask[]
 }
 
 export interface PlannerWeek {

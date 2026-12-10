@@ -3,6 +3,7 @@ import { useAuth } from '../../contexts/AuthContext'
 import { toast } from '../../hooks/use-toast'
 import { scheduleGoalProfileRefresh } from '../../lib/goalProfileRefresh'
 import {
+  dateFromKey,
   moveTaskInWeek,
   repeatLabel,
   type RepeatRule,
@@ -90,6 +91,20 @@ export function usePlanner(weekStartKey?: string) {
     onSuccess: settled,
     onError: failed('Could not move the task')
   })
+  // Upcoming copies of repeating tasks are previews: changes to them go to
+  // the repeating task, and moving one makes it a real task.
+  const routine = trpc.planner.updateRoutine.useMutation({
+    onSuccess: settled,
+    onError: failed('Could not change the repeating task')
+  })
+  const skip = trpc.planner.skipRoutineDay.useMutation({
+    onSuccess: settled,
+    onError: failed('Could not skip the day')
+  })
+  const moveCopy = trpc.planner.moveRoutineCopy.useMutation({
+    onSuccess: settled,
+    onError: failed('Could not move the task')
+  })
 
   const offerUndo = useCallback((title: string, action: () => void) => {
     undoRef.current = action
@@ -133,6 +148,22 @@ export function usePlanner(weekStartKey?: string) {
       toIndex: number,
       options: { undoable?: boolean; fromIndex?: number } = {}
     ) => {
+      if (task.upcoming && task.routineId) {
+        const routineId = task.routineId
+        moveCopy.mutate(
+          { ...auth, routineId, fromDateKey, toDateKey, toIndex },
+          {
+            onSuccess: (outcome) => {
+              if (options.undoable === false) return
+              offerUndo('Task moved', () => {
+                remove.mutate({ ...auth, dateKey: toDateKey, taskId: outcome.result.id })
+                skip.mutate({ ...auth, routineId, dateKey: fromDateKey, skipped: false })
+              })
+            }
+          }
+        )
+        return
+      }
       // Show the drop at once; the server answer replaces it a moment later.
       if (weekStartKey)
         utils.planner.getWeek.setData({ ...auth, weekStartKey }, (current) =>
@@ -164,10 +195,12 @@ export function usePlanner(weekStartKey?: string) {
         }
       )
     },
-    [auth.token, weekStartKey, move, offerUndo, utils]
+    [auth.token, weekStartKey, move, moveCopy, remove, skip, offerUndo, utils]
   )
 
-  const setCompleted = (task: PlannerTask, dateKey: string, completed: boolean) =>
+  const setCompleted = (task: PlannerTask, dateKey: string, completed: boolean) => {
+    // An upcoming copy can't be done before its day comes.
+    if (task.upcoming) return
     complete.mutate(
       { ...auth, dateKey, taskId: task.id, completed },
       {
@@ -177,11 +210,25 @@ export function usePlanner(weekStartKey?: string) {
           )
       }
     )
+  }
 
   const dropPromptFor = (taskId: string) =>
     setGoalPrompt((current) => (current?.task.id === taskId ? null : current))
 
   const deleteTask = (task: PlannerTask, dateKey: string) => {
+    if (task.upcoming && task.routineId) {
+      const routineId = task.routineId
+      const day = dateFromKey(dateKey).toLocaleDateString('en-US', { weekday: 'long' })
+      return skip.mutate(
+        { ...auth, routineId, dateKey, skipped: true },
+        {
+          onSuccess: () =>
+            offerUndo(`Skipped on ${day}`, () =>
+              skip.mutate({ ...auth, routineId, dateKey, skipped: false })
+            )
+        }
+      )
+    }
     dropPromptFor(task.id)
     return remove.mutate(
       { ...auth, dateKey, taskId: task.id },
@@ -201,6 +248,8 @@ export function usePlanner(weekStartKey?: string) {
     dateKey: string,
     changes: { text?: string; goalId?: string | null; estimatedMinutes?: number | null }
   ) => {
+    if (task.upcoming && task.routineId)
+      return routine.mutate({ ...auth, routineId: task.routineId, dateKey, ...changes })
     if (changes.goalId !== undefined) dropPromptFor(task.id)
     update.mutate({ ...auth, dateKey, taskId: task.id, ...changes })
   }
@@ -208,6 +257,22 @@ export function usePlanner(weekStartKey?: string) {
   const setRepeat = (task: PlannerTask, dateKey: string, rule: RepeatRule | null) => {
     const before = task.repeat ?? null
     if (before === rule) return
+    if (task.upcoming && task.routineId) {
+      const routineId = task.routineId
+      const startDateKey = task.repeatFromDateKey || undefined
+      return routine.mutate(
+        { ...auth, routineId, dateKey, repeat: rule },
+        {
+          onSuccess: () => {
+            // A stopped repeat is gone; there is nothing to put back.
+            if (!rule || !before) return
+            offerUndo(`Repeats ${repeatLabel(rule, dateKey).replace(/^Every/, 'every')}`, () =>
+              routine.mutate({ ...auth, routineId, dateKey, repeat: before, startDateKey })
+            )
+          }
+        }
+      )
+    }
     repeat.mutate(
       { ...auth, dateKey, taskId: task.id, repeat: rule },
       {
@@ -235,7 +300,7 @@ export function usePlanner(weekStartKey?: string) {
     goalPrompt,
     promptForGoal: setGoalPrompt,
     dismissGoalPrompt,
-    busy: add.isLoading || move.isLoading
+    busy: add.isLoading || move.isLoading || moveCopy.isLoading
   }
 }
 

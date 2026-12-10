@@ -327,6 +327,10 @@
   min-height: 4px;
   flex-direction: column;
 }
+.planner-day-upcoming {
+  display: flex;
+  flex-direction: column;
+}
 .planner-slot {
   position: relative;
   padding: 2.5px 0;
@@ -441,6 +445,32 @@
   background: hsl(var(--muted-foreground) / 0.55);
   box-shadow: none;
   color: hsl(var(--background));
+}
+/* A repeating task's copy on an upcoming day: shown ahead of time, added
+   for real when the day comes. Quieter than a planned task, no fill. */
+.planner-task.is-upcoming {
+  background: transparent;
+  box-shadow: none;
+  outline: 1px dashed var(--planner-line-strong);
+  outline-offset: -1px;
+}
+.planner-task.is-upcoming:hover,
+.planner-task.is-upcoming.is-menu-open {
+  background: var(--planner-fill);
+  box-shadow: none;
+}
+.planner-task.is-upcoming:focus-visible {
+  outline: none;
+  box-shadow:
+    0 0 0 2px hsl(var(--background)),
+    0 0 0 4px hsl(var(--ring) / 0.7);
+}
+.planner-task.is-upcoming .planner-task-title {
+  color: hsl(var(--muted-foreground));
+}
+.planner-task.is-upcoming .planner-check {
+  box-shadow: none;
+  color: hsl(var(--muted-foreground) / 0.8);
 }
 .planner-task-body {
   min-width: 0;

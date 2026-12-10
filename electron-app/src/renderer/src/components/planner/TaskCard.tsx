@@ -92,6 +92,7 @@ export function TaskCard({
   const [text, setText] = useState(task.text)
   const cardRef = useRef<HTMLDivElement>(null)
   const done = task.completedAtMs !== null
+  const upcoming = Boolean(task.upcoming)
   const goal = goals.find((entry) => entry.id === task.goalId) || null
   const isToday = dateKey === todayKey
   const isPast = dateKey < todayKey
@@ -161,6 +162,7 @@ export function TaskCard({
         dimmed && 'is-dimmed',
         inFocus && 'is-in-focus',
         dragging && 'is-dragging',
+        upcoming && 'is-upcoming',
         menuOpen && 'is-menu-open'
       )}
       style={{ ['--goal' as string]: goalColorVar(goal?.color) }}
@@ -175,18 +177,25 @@ export function TaskCard({
       onContextMenu={(event) => {
         if (!editing) menu.openAtPointer(event)
       }}
-      aria-label={`${task.text}${goal ? `, goal ${goal.title}` : ''}${task.repeat ? `, repeats ${repeatLabel(task.repeat, task.repeatFromDateKey || dateKey).replace(/^Every/, 'every')}` : ''}${done ? ', completed' : ''}`}
+      aria-label={`${task.text}${goal ? `, goal ${goal.title}` : ''}${task.repeat ? `, repeats ${repeatLabel(task.repeat, task.repeatFromDateKey || dateKey).replace(/^Every/, 'every')}` : ''}${done ? ', completed' : ''}${upcoming ? ', added when the day comes' : ''}`}
+      title={upcoming ? 'Repeating task, added to this day when it comes' : undefined}
     >
       {lead}
-      <button
-        type="button"
-        className="planner-check"
-        aria-label={`Mark ${task.text} ${done ? 'not done' : 'done'}`}
-        title={done ? 'Mark as not done' : 'Mark as done'}
-        onClick={() => planner.setCompleted(task, dateKey, !done)}
-      >
-        <Check size={11} strokeWidth={3.2} aria-hidden="true" />
-      </button>
+      {upcoming ? (
+        <span className="planner-check" aria-hidden="true">
+          <Repeat size={9} strokeWidth={2.4} />
+        </span>
+      ) : (
+        <button
+          type="button"
+          className="planner-check"
+          aria-label={`Mark ${task.text} ${done ? 'not done' : 'done'}`}
+          title={done ? 'Mark as not done' : 'Mark as done'}
+          onClick={() => planner.setCompleted(task, dateKey, !done)}
+        >
+          <Check size={11} strokeWidth={3.2} aria-hidden="true" />
+        </button>
+      )}
       <div className="planner-task-body">
         {editing ? (
           <textarea
@@ -289,11 +298,13 @@ export function TaskCard({
               <DropdownMenuSeparator />
             </>
           )}
-          <DropdownMenuItem onSelect={() => planner.setCompleted(task, dateKey, !done)}>
-            {done ? <Undo2 size={14} /> : <Check size={14} />}
-            {done ? 'Mark as Not Done' : 'Mark as Done'}
-            <DropdownMenuShortcut>Space</DropdownMenuShortcut>
-          </DropdownMenuItem>
+          {!upcoming && (
+            <DropdownMenuItem onSelect={() => planner.setCompleted(task, dateKey, !done)}>
+              {done ? <Undo2 size={14} /> : <Check size={14} />}
+              {done ? 'Mark as Not Done' : 'Mark as Done'}
+              <DropdownMenuShortcut>Space</DropdownMenuShortcut>
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem onSelect={() => window.setTimeout(() => setEditing(true), 0)}>
             <Pencil size={14} />
             Rename
@@ -413,7 +424,7 @@ export function TaskCard({
             onSelect={() => planner.deleteTask(task, dateKey)}
           >
             <Trash2 size={14} />
-            Delete
+            {upcoming ? 'Skip This Day' : 'Delete'}
             <DropdownMenuShortcut>⌫</DropdownMenuShortcut>
           </DropdownMenuItem>
         </AnchoredMenu>
