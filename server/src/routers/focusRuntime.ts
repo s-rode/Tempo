@@ -30,6 +30,8 @@ import { FocusRunHistoryModel, FocusRuntimeModel } from '../models/focusRuntime'
 import { armFocusRuntimeDeadline } from '../services/focusRuntimeScheduler';
 import { getCurrentDailyPlanTask, resolveEffectiveGoalContext } from '../services/goalPlans';
 import { GoalPlanModel } from '../models/goalPlan';
+import { User } from '../models/user';
+import { resolvePomodoroSettings } from '../../../shared/pomodoro';
 import { getReminderStatus, getReminderTasks } from '../services/reminders';
 import { plannerEnabled } from '../services/plannerState';
 import { reminderClassificationText } from '../services/reminderRules';
@@ -142,6 +144,11 @@ const runtimeFor = async (token: string, heartbeat = true) => {
   if (heartbeat) runtime.lastHeartbeatAtMs = now;
   await saveRuntime(runtime);
   return runtime;
+};
+
+const pomodoroSettingsFor = async (userId: string) => {
+  const user = await User.findById(userId).select('electronAppSettings.pomodoro').lean();
+  return resolvePomodoroSettings((user as any)?.electronAppSettings?.pomodoro);
 };
 
 const scheduleActiveGoalProfile = async (userId: string): Promise<void> => {
@@ -292,7 +299,8 @@ export const focusRuntimeRouter = router({
             : (input.workTargetMinutes ?? resolvedGoal.estimatedMinutes ?? 120)
           : null,
         resolvedGoal.estimatedMinutes,
-        resolvedGoal.contextList
+        resolvedGoal.contextList,
+        await pomodoroSettingsFor(userId)
       );
       if (openEnded && runtime.run.taskTarget) runtime.run.taskTarget.openEnded = true;
       runtime.manualPauseUntilMs = null;

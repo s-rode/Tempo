@@ -98,6 +98,13 @@ const userSchema = new mongoose.Schema({
       default: 60, // in seconds
       min: 60,
     },
+    // Lengths of a Pomodoro cycle; unset means the defaults (30/5/30, 4 blocks).
+    pomodoro: {
+      workMinutes: { type: Number, min: 5, max: 120 },
+      shortBreakMinutes: { type: Number, min: 1, max: 30 },
+      longBreakMinutes: { type: Number, min: 5, max: 60 },
+      blocksBeforeLongBreak: { type: Number, min: 2, max: 8 },
+    },
     // Seconds of continuous distraction before the sound changes and the
     // notch opens with the current task. 0 turns it off.
     pullBackAfterSeconds: {

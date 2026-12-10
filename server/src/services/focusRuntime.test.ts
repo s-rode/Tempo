@@ -611,3 +611,54 @@ describe('sleep and lock during a Pomodoro', () => {
     expect(runtimeSnapshot(runtime, at(33)).phaseRemainingMs).toBe(2 * 60_000);
   });
 });
+
+describe('Pomodoro lengths from Settings', () => {
+  const lengths = { workMinutes: 50, shortBreakMinutes: 10, longBreakMinutes: 20, blocksBeforeLongBreak: 3 };
+
+  test('a cycle uses the chosen lengths and number of blocks', () => {
+    const run = createPomodoroRun('Deep work', T, null, null, null, null, lengths);
+    expect(run.phases.map((phase: any) => [phase.kind, phase.plannedDurationMs / 60_000])).toEqual([
+      ['work', 50],
+      ['short_break', 10],
+      ['work', 50],
+      ['short_break', 10],
+      ['work', 50],
+      ['long_break', 20],
+    ]);
+    expect(run.pomodoro).toEqual(lengths);
+  });
+
+  test('the defaults stay 30/5/30 with four blocks', () => {
+    const run = createPomodoroRun('Deep work', T);
+    expect(run.phases.length).toBe(8);
+    expect(run.phases[7]).toMatchObject({ kind: 'long_break', plannedDurationMs: 30 * 60_000 });
+  });
+
+  test('a planned task splits into blocks of the chosen length', () => {
+    const run = createPomodoroRun('Essay', T, { taskId: 'task-1', dateKey: '2026-12-10' }, 120, 120, null, lengths);
+    expect(run.phases.map((phase: any) => [phase.kind, phase.plannedDurationMs / 60_000])).toEqual([
+      ['work', 50],
+      ['short_break', 10],
+      ['work', 50],
+      ['short_break', 10],
+      ['work', 20],
+    ]);
+  });
+
+  test('restart keeps the lengths of the run', () => {
+    const runtime = runtimeWith(createPomodoroRun('Deep work', T, null, null, null, null, lengths));
+    const restarted = restartPomodoro(runtime, at(5))!;
+    expect(restarted.next.phases.length).toBe(6);
+    expect(restarted.next.phases[0].plannedDurationMs).toBe(50 * 60_000);
+  });
+
+  test('out-of-range values are clamped', () => {
+    const run = createPomodoroRun('Deep work', T, null, null, null, null, {
+      workMinutes: 1,
+      shortBreakMinutes: 99,
+      longBreakMinutes: 20,
+      blocksBeforeLongBreak: 2,
+    });
+    expect(run.pomodoro).toEqual({ workMinutes: 5, shortBreakMinutes: 30, longBreakMinutes: 20, blocksBeforeLongBreak: 2 });
+  });
+});

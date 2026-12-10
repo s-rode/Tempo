@@ -9,6 +9,14 @@ import {
   DISTRACTION_SOUNDS,
   resolveDistractionSound,
 } from '../../../shared/distractionSound';
+import {
+  DEFAULT_POMODORO_SETTINGS,
+  POMODORO_LIMITS,
+  resolvePomodoroSettings,
+} from '../../../shared/pomodoro';
+
+const lengthIn = (key: keyof typeof POMODORO_LIMITS) =>
+  z.number().int().min(POMODORO_LIMITS[key].min).max(POMODORO_LIMITS[key].max);
 
 export const userRouter = router({
   updateElectronAppSettings: publicProcedure
@@ -25,6 +33,14 @@ export const userRouter = router({
         showDistractionNotifications: z.boolean().optional(),
         showDistractionNotchAlerts: z.boolean().optional(),
         distractionNotificationInterval: z.number().min(60).max(600).optional(),
+        pomodoro: z
+          .object({
+            workMinutes: lengthIn('workMinutes'),
+            shortBreakMinutes: lengthIn('shortBreakMinutes'),
+            longBreakMinutes: lengthIn('longBreakMinutes'),
+            blocksBeforeLongBreak: lengthIn('blocksBeforeLongBreak'),
+          })
+          .optional(),
         // 0 turns the pull-back off.
         pullBackAfterSeconds: z.number().int().min(0).max(600).optional(),
         notchTimerMode: z.enum(['streak', 'workday']).optional(),
@@ -107,6 +123,7 @@ export const userRouter = router({
         showDistractionNotchAlerts: true,
         distractionNotificationInterval: 60,
         pullBackAfterSeconds: DEFAULT_PULL_BACK_AFTER_SECONDS,
+        pomodoro: DEFAULT_POMODORO_SETTINGS,
         notchTimerMode: 'streak',
         animateNotchTimerDigits: false,
         notchTimerShowSeconds: true,
@@ -125,6 +142,7 @@ export const userRouter = router({
         ...defaultSettings,
         ...(user.electronAppSettings || {}),
         distractionSound: resolveDistractionSound(user.electronAppSettings?.distractionSound).id,
+        pomodoro: resolvePomodoroSettings(user.electronAppSettings?.pomodoro as any),
       };
     }),
 });

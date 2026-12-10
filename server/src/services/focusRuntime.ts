@@ -1,6 +1,11 @@
 import crypto from 'crypto';
 import type { ContextListRef, FocusTaskSource } from '../../../shared/reminders';
 import { MIN_VISIBLE_PAUSE_MS } from '../../../shared/focusPauses';
+import {
+  DEFAULT_POMODORO_SETTINGS,
+  resolvePomodoroSettings,
+  type PomodoroSettings,
+} from '../../../shared/pomodoro';
 import { FocusRunHistoryModel, FocusRuntimeModel } from '../models/focusRuntime';
 
 export type SuspensionReason =
@@ -621,54 +626,66 @@ export const createPomodoroRun = (
   todayPlanTask: TodayPlanTaskSource | null = null,
   workTargetMinutes: number | null = null,
   originalEstimateMinutes: number | null = null,
-  contextList: ContextListRef | null = null
-) => ({
-  id: crypto.randomUUID(),
-  kind: 'pomodoro',
-  state: 'active',
-  currentPhaseIndex: 0,
-  phases:
-    todayPlanTask && workTargetMinutes
-      ? Array.from({ length: Math.ceil(workTargetMinutes / 30) }, (_, index) => {
-          const blockMinutes = Math.min(30, workTargetMinutes - index * 30);
-          const work = phase(
-            'work',
-            blockMinutes,
-            index === 0 ? 'running' : 'suspended',
-            firstGoal,
-            todayPlanTask,
-            now
-          );
-          return index === 0 ? [work] : [phase('short_break', 5, 'suspended'), work];
-        }).flat()
-      : [
-          {
-            ...phase('work', 30, 'running', firstGoal, todayPlanTask, now, contextList),
-            runningSinceMs: now,
-            startedAtMs: now,
-          },
-          phase('short_break', 5, 'suspended'),
-          phase('work', 30, 'awaiting_goal'),
-          phase('short_break', 5, 'suspended'),
-          phase('work', 30, 'awaiting_goal'),
-          phase('short_break', 5, 'suspended'),
-          phase('work', 30, 'awaiting_goal'),
-          phase('long_break', 30, 'suspended'),
-        ],
-  taskTarget:
-    todayPlanTask && workTargetMinutes
-      ? {
-          ...todayPlanTask,
-          goalSnapshot: firstGoal,
-          estimatedMinutes: originalEstimateMinutes,
-          workTargetMs: workTargetMinutes * minute,
-          checkpointAtMs: null,
-          openEnded: false,
-        }
-      : null,
-  startedAtMs: now,
-  completedAtMs: null,
-});
+  contextList: ContextListRef | null = null,
+  settings: PomodoroSettings = DEFAULT_POMODORO_SETTINGS
+) => {
+  const lengths = resolvePomodoroSettings(settings);
+  const block = lengths.workMinutes;
+  return {
+    id: crypto.randomUUID(),
+    kind: 'pomodoro',
+    state: 'active',
+    currentPhaseIndex: 0,
+    phases:
+      todayPlanTask && workTargetMinutes
+        ? Array.from({ length: Math.ceil(workTargetMinutes / block) }, (_, index) => {
+            const blockMinutes = Math.min(block, workTargetMinutes - index * block);
+            const work = phase(
+              'work',
+              blockMinutes,
+              index === 0 ? 'running' : 'suspended',
+              firstGoal,
+              todayPlanTask,
+              now
+            );
+            return index === 0
+              ? [work]
+              : [phase('short_break', lengths.shortBreakMinutes, 'suspended'), work];
+          }).flat()
+        : Array.from({ length: lengths.blocksBeforeLongBreak }, (_, index) => {
+            const work =
+              index === 0
+                ? {
+                    ...phase('work', block, 'running', firstGoal, todayPlanTask, now, contextList),
+                    runningSinceMs: now,
+                    startedAtMs: now,
+                  }
+                : phase('work', block, 'awaiting_goal');
+            const last = index === lengths.blocksBeforeLongBreak - 1;
+            return [
+              work,
+              last
+                ? phase('long_break', lengths.longBreakMinutes, 'suspended')
+                : phase('short_break', lengths.shortBreakMinutes, 'suspended'),
+            ];
+          }).flat(),
+    taskTarget:
+      todayPlanTask && workTargetMinutes
+        ? {
+            ...todayPlanTask,
+            goalSnapshot: firstGoal,
+            estimatedMinutes: originalEstimateMinutes,
+            workTargetMs: workTargetMinutes * minute,
+            checkpointAtMs: null,
+            openEnded: false,
+          }
+        : null,
+    // Kept on the run, so extending or restarting it uses the same lengths.
+    pomodoro: lengths,
+    startedAtMs: now,
+    completedAtMs: null,
+  };
+};
 
 /** An extension starts at the click, never retroactively erasing overtime. */
 export const extendTaskRun = (runtime: RuntimeDocument, minutes: number, now = Date.now()) => {
@@ -684,15 +701,17 @@ export const extendTaskRun = (runtime: RuntimeDocument, minutes: number, now = D
   }
   target.workTargetMs = elapsed + minutes * minute;
   target.checkpointAtMs = null;
-  const first = run.kind === 'pomodoro' ? Math.min(minutes, 30) : minutes;
+  const lengths = resolvePomodoroSettings(run.pomodoro);
+  const block = lengths.workMinutes;
+  const first = run.kind === 'pomodoro' ? Math.min(minutes, block) : minutes;
   current.plannedDurationMs = current.activeElapsedMs + first * minute;
   if (run.kind === 'pomodoro') {
-    for (let remaining = minutes - first; remaining > 0; remaining -= 30) {
-      run.phases.push(phase('short_break', 5, 'suspended'));
+    for (let remaining = minutes - first; remaining > 0; remaining -= block) {
+      run.phases.push(phase('short_break', lengths.shortBreakMinutes, 'suspended'));
       run.phases.push(
         phase(
           'work',
-          Math.min(30, remaining),
+          Math.min(block, remaining),
           'suspended',
           target.goalSnapshot,
           taskSourceSnapshot(target)
@@ -932,7 +951,8 @@ export const restartPomodoro = (runtime: RuntimeDocument, now = Date.now()) => {
     target ? taskSourceSnapshot(target) : previous?.todayPlanTask || null,
     target ? (target.openEnded ? OPEN_ENDED_PAUSE_MINUTES : remainingTargetMinutes) : null,
     target?.estimatedMinutes ?? null,
-    target ? null : previous?.contextList || null
+    target ? null : previous?.contextList || null,
+    resolvePomodoroSettings(finished.pomodoro)
   );
   if (target?.openEnded && next.taskTarget) next.taskTarget.openEnded = true;
   return { finished, next };
