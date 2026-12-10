@@ -52,16 +52,24 @@ export const canonicalPageIdentity = (url: string | null | undefined): string | 
 /**
  * A page correction identity is intentionally separate from the exact
  * activity key. Firefox supplies its key from the native bridge because its
- * URL never crosses into the renderer/server; other browsers derive one from
- * the already-transient URL in the local server.
+ * URL never crosses into the renderer/server, falling back to its page title
+ * when the bridge is unavailable; other browsers derive one from the
+ * already-transient URL in the local server.
  */
 export const pageCorrectionKeyFor = (
-  activity: Pick<ActiveWindowDetails, 'url' | 'type' | 'browser' | 'pageCorrectionKey'>
+  activity: Pick<ActiveWindowDetails, 'url' | 'type' | 'browser' | 'pageCorrectionKey'> &
+    Partial<Pick<ActiveWindowDetails, 'title'>>
 ): string | null => {
   if (activity.browser === 'firefox') {
-    return /^[a-f0-9]{64}$/.test(activity.pageCorrectionKey || '')
-      ? activity.pageCorrectionKey || null
-      : null;
+    if (/^[a-f0-9]{64}$/.test(activity.pageCorrectionKey || '')) {
+      return activity.pageCorrectionKey || null;
+    }
+    // Without the companion extension Firefox is captured by OCR, whose text
+    // (and so the exact activity key) changes with every scroll. The window
+    // title is the page title, so it is the stable page identity there;
+    // otherwise a correction would be forgotten on the very next capture.
+    const title = normalizeActivityText(activity.title);
+    return title ? correctionKey(`firefox-title\u0000${title}`) : null;
   }
   if (activity.type !== 'browser') return null;
   const identity = canonicalPageIdentity(activity.url);

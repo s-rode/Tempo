@@ -65,6 +65,30 @@ describe('Firefox activity identity', () => {
     ).toBe(pageCorrectionKey);
   });
 
+  test('falls back to a stable title key when the Firefox companion is unavailable', () => {
+    const page = {
+      ownerName: 'Firefox',
+      type: 'browser' as const,
+      browser: 'firefox' as const,
+      url: null,
+      pageCorrectionKey: null,
+    };
+    const first = pageCorrectionKeyFor({ ...page, title: 'Chapter 20 Double Machine Learning' });
+    const scrolled = pageCorrectionKeyFor({ ...page, title: ' chapter 20  double machine learning ' });
+    const other = pageCorrectionKeyFor({ ...page, title: 'Chapter 21 Causal Forests' });
+    expect(first).toMatch(/^[a-f0-9]{64}$/);
+    expect(first).toBe(scrolled);
+    expect(first).not.toBe(other);
+    expect(pageCorrectionKeyFor({ ...page, title: '  ' })).toBeNull();
+    expect(
+      pageCorrectionKeyFor({
+        ...page,
+        title: 'Chapter 20 Double Machine Learning',
+        pageCorrectionKey: 'b'.repeat(64),
+      })
+    ).toBe('b'.repeat(64));
+  });
+
   test('scopes browser learning to an opaque site key, not the browser application', () => {
     const first = learningToolIdentityFor({
       ownerName: 'Firefox',
