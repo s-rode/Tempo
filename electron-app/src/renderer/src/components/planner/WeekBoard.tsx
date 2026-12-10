@@ -78,9 +78,9 @@ export function WeekBoard({
     if (!dragged || !target || target.dateKey !== day.dateKey) return
     const toIndex = dropIndex(day, dragged.task.id, target.beforeTaskId)
     const sameDay = dragged.dateKey === day.dateKey
-    // An upcoming copy dropped back below its day's tasks stays a preview.
+    // An upcoming copy dropped back at the top of its day stays a preview.
     const unchanged = dragged.task.upcoming
-      ? sameDay && target.beforeTaskId === null
+      ? sameDay && toIndex === 0
       : sameDay && toIndex === dragged.task.position
     if (!unchanged)
       planner.moveTask(dragged.task, dragged.dateKey, day.dateKey, toIndex, {
@@ -143,6 +143,34 @@ export function WeekBoard({
               </span>
             </header>
             <div className="planner-day-scroll">
+              {upcoming.length > 0 && (
+                <div
+                  className="planner-day-upcoming"
+                  role="list"
+                  aria-label="Repeating tasks, added when the day comes"
+                >
+                  {upcoming.map((task) => (
+                    <div key={task.id} className="planner-slot">
+                      <TaskCard
+                        task={task}
+                        dateKey={day.dateKey}
+                        todayKey={todayKey}
+                        goals={goals}
+                        planner={planner}
+                        index={0}
+                        openCount={1}
+                        dimmed={!matches(task)}
+                        dragging={dragged?.task.id === task.id}
+                        onDragStart={() => setDragged({ task, dateKey: day.dateKey })}
+                        onDragEnd={() => {
+                          setDragged(null)
+                          setTarget(null)
+                        }}
+                      />
+                    </div>
+                  ))}
+                </div>
+              )}
               <div className="planner-day-open" role="list">
                 {day.open.map((task, index) => (
                   <div key={task.id} className="planner-slot">
@@ -176,34 +204,6 @@ export function WeekBoard({
                   <div className="planner-drop-line" aria-hidden="true" />
                 )}
               </div>
-              {upcoming.length > 0 && (
-                <div
-                  className="planner-day-upcoming"
-                  role="list"
-                  aria-label="Repeating tasks, added when the day comes"
-                >
-                  {upcoming.map((task) => (
-                    <div key={task.id} className="planner-slot">
-                      <TaskCard
-                        task={task}
-                        dateKey={day.dateKey}
-                        todayKey={todayKey}
-                        goals={goals}
-                        planner={planner}
-                        index={0}
-                        openCount={1}
-                        dimmed={!matches(task)}
-                        dragging={dragged?.task.id === task.id}
-                        onDragStart={() => setDragged({ task, dateKey: day.dateKey })}
-                        onDragEnd={() => {
-                          setDragged(null)
-                          setTarget(null)
-                        }}
-                      />
-                    </div>
-                  ))}
-                </div>
-              )}
               {!isPast && (
                 <AddTask
                   ref={isToday ? todayInputRef : undefined}

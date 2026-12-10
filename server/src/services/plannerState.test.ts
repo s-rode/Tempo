@@ -135,11 +135,13 @@ describe('planner carry-over', () => {
     expect(await rollOverUnfinished('user-1', NOW)).toBe(true);
 
     const tasks = goalPlans.updateOne.mock.calls[0][1].$set.tasks;
+    // Repeating tasks go first in the day's queue.
     expect(tasks.map((entry: any) => [entry.text, entry.routineId, entry.goalId])).toEqual([
-      ['today', undefined, undefined],
       ['flashcards', 'flashcards', 'masters'],
       ['gym', 'gym', 'masters'],
+      ['today', undefined, undefined],
     ]);
+    expect(tasks.map((entry: any) => entry.position)).toEqual([0, 1, 2]);
     expect(routines.updateMany.mock.calls[0][0].id.$in).toEqual(['flashcards', 'gym']);
     expect(routines.updateMany.mock.calls[0][1].$set.lastAddedDateKey).toBe('2026-11-18');
   });

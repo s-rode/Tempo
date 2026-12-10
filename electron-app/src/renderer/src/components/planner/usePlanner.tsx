@@ -151,7 +151,8 @@ export function usePlanner(weekStartKey?: string) {
       if (task.upcoming && task.routineId) {
         const routineId = task.routineId
         moveCopy.mutate(
-          { ...auth, routineId, fromDateKey, toDateKey, toIndex },
+          // Moved from the menu or keyboard, it keeps its place at the top of the day.
+          { ...auth, routineId, fromDateKey, toDateKey, toIndex: toIndex >= 999 ? 0 : toIndex },
           {
             onSuccess: (outcome) => {
               if (options.undoable === false) return

@@ -142,7 +142,8 @@ export const repeatsOn = (routine: RoutineRule, dateKey: string): boolean => {
 };
 
 /**
- * Adds today's task for each repeating task due today. A routine already on
+ * Adds today's task for each repeating task due today, at the front of the
+ * queue. A routine already on
  * today (for example yesterday's unfinished one, carried over) isn't added
  * twice, and one added once today isn't added again after it was deleted.
  */
@@ -163,7 +164,7 @@ export const addDueRoutines = <
 ): { tasks: GoalTask[]; added: R[] } => {
   const present = new Set(today.map((task) => task.routineId).filter(Boolean));
   const added: R[] = [];
-  const queue = openTasks(today);
+  const copies: GoalTask[] = [];
   for (const routine of routines) {
     if (
       routine.lastAddedDateKey >= todayKey ||
@@ -173,17 +174,19 @@ export const addDueRoutines = <
       continue;
     added.push(routine);
     if (present.has(routine.id)) continue;
-    queue.push({
+    copies.push({
       id: makeId(),
       text: routine.text,
       estimatedMinutes: routine.estimatedMinutes,
-      position: queue.length,
+      position: copies.length,
       completedAtMs: null,
       goalId: routine.goalId,
       carriedFromDateKey: null,
       routineId: routine.id,
     });
   }
+  // Repeating tasks go first in the day's queue, ahead of what was carried over.
+  const queue = [...copies, ...openTasks(today)];
   return {
     tasks: [...queue.map((task, position) => ({ ...task, position })), ...doneTasks(today)],
     added,
@@ -193,7 +196,7 @@ export const addDueRoutines = <
 /**
  * The copies repeating tasks will get on an upcoming day, for the Week plan to
  * show ahead of time. Nothing is stored: the real copy is still added when the
- * day becomes today. A day that already has a copy (moved there, or the
+ * day becomes today, at the top of that day. A day that already has a copy (moved there, or the
  * task's own first day) or that the user took the task off shows none.
  */
 export const upcomingRoutineCopies = <

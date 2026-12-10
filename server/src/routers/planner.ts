@@ -168,7 +168,7 @@ const weekFor = async (userId: string, weekStartKey: string) => {
         open: withRepeat(open),
         done: withRepeat(doneTasks(tasks)),
         upcoming: upcomingRoutineCopies(routines, tasks, key, todayKey).map((routine, index) =>
-          upcomingCopy(routine, key, open.length + index)
+          upcomingCopy(routine, key, index)
         ),
       };
     }),
