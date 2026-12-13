@@ -957,6 +957,12 @@ final class NotchController: NSObject, ObservableObject {
     if ["finishTask", "extendSession", "startNext", "skipBreak"].contains(action) { dismissTransientControls() }
   }
 
+  /// A running countdown (block or break) can take 5 more minutes, as in the menu bar.
+  var canAddFiveMinutes: Bool {
+    guard let mode = status.runtimeMode, mode != "normal", status.phaseRemainingMs != nil else { return false }
+    return status.phaseState == "running" || status.phaseState == "suspended"
+  }
+
   func requestPause(minutes: Int) {
     pausePickerOpen = false
     panel.acceptsKeyboardControls = chooserOpen
@@ -1833,6 +1839,13 @@ struct NotchRootView: View {
               .buttonStyle(NotchActionStyle(tone: .neutral))
               .accessibilityLabel("Skip the scheduled Pomodoro break")
           }
+          if transitionNotice?.kind == "break_started" {
+            Button("+5 min") { controller.requestFocusAction("addTime", durationMinutes: 5) }
+              .buttonStyle(NotchActionStyle(tone: .neutral))
+              .accessibilityLabel("Work 5 more minutes before the break")
+              .accessibilityIdentifier("tempo-add-five-minutes-before-break")
+              .help("Keep working 5 more minutes, then take the break")
+          }
           Spacer(minLength: 0)
           Button("Dismiss") {
             controller.dismissTransientControls()
@@ -2012,6 +2025,12 @@ struct NotchRootView: View {
           if controller.status.trackingState == "break" {
             Button("Skip break") { controller.requestFocusAction("skipBreak") }
               .buttonStyle(NotchActionStyle(tone: .neutral))
+          }
+          if controller.canAddFiveMinutes {
+            Button("+5 min") { controller.requestFocusAction("addTime", durationMinutes: 5) }
+              .buttonStyle(NotchActionStyle(tone: .neutral))
+              .accessibilityLabel(controller.status.trackingState == "break" ? "Add 5 minutes to this break" : "Add 5 minutes to this block")
+              .accessibilityIdentifier("tempo-add-five-minutes")
           }
           if controller.status.runtimeMode != "normal" {
             Button("End") { controller.requestFocusAction("endRun") }
