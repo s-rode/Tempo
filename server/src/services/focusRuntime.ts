@@ -913,12 +913,49 @@ export const skipBreakNow = (runtime: RuntimeDocument, now = Date.now()) => {
   return true;
 };
 
-/** Adds minutes to the current work block or break, from the click on. */
+/**
+ * A block just ended and its break waits to be started: "+5 min" means more
+ * work before the break, so the finished block reopens with the extra time
+ * and the break waits again behind it. The wait in between is a pause.
+ */
+const extendFinishedWorkBlock = (runtime: RuntimeDocument, minutes: number, now: number) => {
+  const run = runtime.run;
+  const index = run.currentPhaseIndex;
+  const pendingBreak = run.phases[index];
+  const work = run.phases[index - 1];
+  if (!work || work.kind !== 'work' || work.state !== 'completed') return false;
+  const waitStartedAtMs = work.completedAtMs;
+  pendingBreak.state = 'suspended';
+  pendingBreak.runningSinceMs = null;
+  pendingBreak.startedAtMs = null;
+  run.currentPhaseIndex = index - 1;
+  work.plannedDurationMs = work.activeElapsedMs + minutes * minute;
+  work.state = 'running';
+  work.runningSinceMs = now;
+  work.completedAtMs = null;
+  if (typeof waitStartedAtMs === 'number' && now - waitStartedAtMs >= MIN_VISIBLE_PAUSE_MS) {
+    work.pauses ||= [];
+    work.pauses.push({ startedAtMs: waitStartedAtMs, endedAtMs: now, reason: 'manual' });
+  }
+  const target = taskTargetFor(run);
+  if (target) target.workTargetMs = (target.workTargetMs || 0) + minutes * minute;
+  if (runtime.transitionNotice?.id && runtime.transitionNotice.runId === run.id)
+    runtime.acknowledgedTransitionNoticeId = runtime.transitionNotice.id;
+  holdIfSuspended(runtime, now);
+  return true;
+};
+
+/**
+ * Adds minutes to the current work block or break, from the click on. While
+ * a break waits to start, the time goes to the work block that just ended.
+ */
 export const addPhaseTime = (runtime: RuntimeDocument, minutes: number, now = Date.now()) => {
   const run = runtime.run;
   const current = currentPhase(runtime);
   if (!run || !current || current.state === 'completed' || current.state === 'awaiting_goal')
     return false;
+  if (current.state === 'awaiting_start' && isBreakKind(current.kind))
+    return extendFinishedWorkBlock(runtime, minutes, now);
   const target = taskTargetFor(run);
   if (target?.checkpointAtMs) return extendTaskRun(runtime, minutes, now);
   if (target?.openEnded && run.kind === 'custom') return false;

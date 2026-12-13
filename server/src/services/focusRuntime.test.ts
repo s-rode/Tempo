@@ -540,6 +540,28 @@ describe('Pomodoro controls', () => {
     expect(addPhaseTime(waiting, 5, at(1))).toBe(false);
   });
 
+  test('adding time while the break waits gives the finished block more work', () => {
+    const runtime = finishFirstBlock();
+    expect(runtime.run.currentPhaseIndex).toBe(1);
+    expect(addPhaseTime(runtime, 5, at(32))).toBe(true);
+    expect(runtime.run.currentPhaseIndex).toBe(0);
+    expect(runtime.run.phases[0]).toMatchObject({ state: 'running', completedAtMs: null });
+    expect(runtime.run.phases[0].pauses).toEqual([
+      { startedAtMs: at(30), endedAtMs: at(32), reason: 'manual' },
+    ]);
+    expect(runtime.run.phases[1]).toMatchObject({ state: 'suspended', startedAtMs: null });
+    expect(runtime.acknowledgedTransitionNoticeId).toBe(runtime.transitionNotice.id);
+    const snapshot = runtimeSnapshot(runtime, at(33));
+    expect(snapshot.currentPhase.kind).toBe('work');
+    expect(snapshot.phaseRemainingMs).toBe(4 * 60_000);
+
+    advanceRuntime(runtime, at(37), { emitTransitionNotice: true });
+    expect(runtime.run.currentPhaseIndex).toBe(1);
+    expect(runtime.run.phases[1].state).toBe('awaiting_start');
+    expect(runtime.transitionNotice.kind).toBe('break_started');
+    expect(runtime.acknowledgedTransitionNoticeId).toBeNull();
+  });
+
   test('adding time to a planned task block moves its work target too', () => {
     const runtime = runtimeWith(
       createPomodoroRun('Flashcards', T, { taskId: 'task-1', dateKey: '2026-12-10' }, 45, 45)
