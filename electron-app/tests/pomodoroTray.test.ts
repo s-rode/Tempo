@@ -80,6 +80,7 @@ describe('menu bar timer', () => {
     }
     expect(trayPresentation(ready, now)).toMatchObject({ title: 'Start break', style: 'waiting' })
     expect(labels(ready)).toContain('Start 5-Minute Break')
+    expect(labels(ready)).toContain('Work 5 More Minutes First')
     expect(actions(ready)[0]).toBe('startNext')
   })
 

@@ -156,7 +156,7 @@ export function trayMenu(status: FloatingStatusUpdate | null, now: number): Tray
       { type: 'separator' },
       { type: 'item', label: `Start ${minutes}-Minute Break`, command: { action: 'startNext' }, primary: true },
       { type: 'item', label: 'Skip Break and Keep Working', command: { action: 'skipBreak' } },
-      addFive,
+      { ...addFive, label: 'Work 5 More Minutes First' },
       { type: 'separator' },
       ...restart,
       end

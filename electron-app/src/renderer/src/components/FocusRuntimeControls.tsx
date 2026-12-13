@@ -723,6 +723,7 @@ export function FocusRuntimeControls({
                   variant="outline"
                   size="sm"
                   disabled={busy}
+                  title={breakReady ? 'Work 5 more minutes, then take the break' : undefined}
                   onClick={() => addPhaseTime.mutate({ token, minutes: 5 })}
                 >
                   +5 min
