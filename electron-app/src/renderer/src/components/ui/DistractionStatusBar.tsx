@@ -425,6 +425,10 @@ const DistractionStatusBar = ({
       animateTimerDigits: electronSettings?.animateNotchTimerDigits === true,
       showTimerSeconds: electronSettings?.notchTimerShowSeconds !== false,
       notchStyle: electronSettings?.notchStyle ?? 'light',
+      dailyFocusGoalMs:
+        electronSettings?.notchFocusRing === 'daily_goal'
+          ? (electronSettings.dailyFocusGoalMinutes ?? 360) * 60_000
+          : null,
       categoryDetails: categoryDetailsForFloatingWindow,
       availableCategories: userCategories as Category[],
       itemType,
@@ -509,6 +513,8 @@ const DistractionStatusBar = ({
     electronSettings?.animateNotchTimerDigits,
     electronSettings?.notchTimerShowSeconds,
     electronSettings?.notchStyle,
+    electronSettings?.notchFocusRing,
+    electronSettings?.dailyFocusGoalMinutes,
     distractionStreakStartedAtMs,
     pullBackAfterMs
   ])

@@ -144,6 +144,8 @@ struct StatusPayload: Codable {
   let transitionNotice: FocusTransitionNotice?
   /// "classic", "light" or "dark"; missing means light.
   var notchStyle: String? = nil
+  /// When set, the focus ring fills toward this much focused time today.
+  var dailyFocusGoalMs: Double? = nil
   /// Opaque id of a foreground capture that has no stored event yet.
   var correctionCaptureId: String? = nil
   /// Start of the current continuous distraction; nil while not distracted.
@@ -1783,8 +1785,12 @@ struct NotchRootView: View {
     return "\(source) · \(totalText(distractedTime)) distracted"
   }
   private var expandedContentHeight: CGFloat { controller.expandedContentHeight }
-  /// Focused time as a share of this session's counted time, for the rings.
+  /// Today's focus toward the daily goal when one is set, else the focused
+  /// share of this session's counted time.
   private var focusedShare: Double {
+    if let goal = controller.status.dailyFocusGoalMs, goal > 0 {
+      return min(1, dailyProductiveTime / goal)
+    }
     let total = productiveTime + distractedTime
     return total > 0 ? productiveTime / total : 0
   }
