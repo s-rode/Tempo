@@ -15,13 +15,25 @@ export type TrayCommand =
   | { action: 'endRun' }
   | { action: 'chooseGoal' }
   | { action: 'openMain' }
+  | { action: 'openPlan' }
 
 export type TrayMenuEntry =
   | { type: 'separator' }
   | { type: 'header'; label: string }
   | { type: 'item'; label: string; command: TrayCommand; primary?: boolean }
 
-export type TrayIconStyle = 'work' | 'break' | 'paused' | 'waiting'
+export type TrayIconStyle = 'work' | 'break' | 'paused' | 'waiting' | 'idle'
+
+/**
+ * What the renderer knows beyond the notch status: whether the queue's timer
+ * is set to Pomodoro, and whether a focus run is active at all. The notch
+ * status can go stale when the view that sends it closes with the session,
+ * so a run the renderer reports as over wins over it.
+ */
+export interface TrayContext {
+  pomodoroTimer: boolean
+  runActive: boolean
+}
 
 export interface TrayPresentation {
   visible: boolean
@@ -50,6 +62,22 @@ export const formatCountdown = (milliseconds: number): string => {
   const seconds = String(total % 60).padStart(2, '0')
   return hours ? `${hours}:${String(minutes).padStart(2, '0')}:${seconds}` : `${minutes}:${seconds}`
 }
+
+/** No session: an empty ring, no time. Only shown when the timer is set to Pomodoro. */
+const idle: TrayPresentation = {
+  visible: true,
+  title: '',
+  tooltip: 'No Pomodoro running',
+  progress: 0,
+  style: 'idle',
+  ticking: false
+}
+
+const sessionRuns = (
+  status: FloatingStatusUpdate | null,
+  context: TrayContext | null
+): status is FloatingStatusUpdate =>
+  context?.runActive !== false && Boolean(status?.runtimeMode) && status?.runtimeMode !== 'normal'
 
 const formatClock = (atMs: number): string =>
   new Date(atMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
@@ -84,9 +112,10 @@ const blockLabel = (status: FloatingStatusUpdate) =>
 
 export function trayPresentation(
   status: FloatingStatusUpdate | null,
-  now: number
+  now: number,
+  context: TrayContext | null = null
 ): TrayPresentation {
-  if (!status || !status.runtimeMode || status.runtimeMode === 'normal') return hidden
+  if (!sessionRuns(status, context)) return context?.pomodoroTimer ? idle : hidden
   const remaining = liveRemainingMs(status, now)
   const pomodoro = status.runtimeMode === 'pomodoro'
   if (isWaiting(status)) {
@@ -127,12 +156,29 @@ export function trayPresentation(
   }
 }
 
-export function trayMenu(status: FloatingStatusUpdate | null, now: number): TrayMenuEntry[] {
+export function trayMenu(
+  status: FloatingStatusUpdate | null,
+  now: number,
+  context: TrayContext | null = null
+): TrayMenuEntry[] {
   const open: TrayMenuEntry[] = [
     { type: 'separator' },
     { type: 'item', label: 'Open Tempo', command: { action: 'openMain' } }
   ]
-  if (!status || !status.runtimeMode || status.runtimeMode === 'normal') return open.slice(1)
+  if (!sessionRuns(status, context)) {
+    if (!context?.pomodoroTimer) return open.slice(1)
+    return [
+      { type: 'header', label: 'No Pomodoro running' },
+      { type: 'separator' },
+      {
+        type: 'item',
+        label: 'Start Working in Plan…',
+        command: { action: 'openPlan' },
+        primary: true
+      },
+      ...open
+    ]
+  }
   const pomodoro = status.runtimeMode === 'pomodoro'
   const remaining = liveRemainingMs(status, now)
   const block = blockLabel(status)
@@ -241,7 +287,8 @@ export function drawTrayRing(
   const center = size / 2
   const outer = size * 0.42
   const inner = outer - size * 0.11
-  const trackAlpha = 0.32
+  // The idle ring is a little stronger, so the empty ring still reads at a glance.
+  const trackAlpha = style === 'idle' ? 0.5 : 0.32
   // Amber on a break, so a break reads differently at a glance; else template black.
   const [r, g, b] = style === 'break' ? [0xe5, 0xaa, 0x50] : [0, 0, 0]
   const sweep = Math.min(1, Math.max(0, progress)) * Math.PI * 2
@@ -257,7 +304,7 @@ export function drawTrayRing(
           if (distance >= inner && distance <= outer) {
             let angle = Math.atan2(px, -py)
             if (angle < 0) angle += Math.PI * 2
-            coverage += style !== 'waiting' && angle <= sweep ? 1 : trackAlpha
+            coverage += style !== 'waiting' && style !== 'idle' && angle <= sweep ? 1 : trackAlpha
             continue
           }
           if (style === 'paused') {

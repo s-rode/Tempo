@@ -39,6 +39,30 @@ describe('menu bar timer', () => {
     ).toBe(false)
   })
 
+  test('a session the renderer reports as over stops the stale countdown', () => {
+    const view = trayPresentation(work, now, { pomodoroTimer: true, runActive: false })
+    expect(view).toMatchObject({ visible: true, title: '', style: 'idle', ticking: false })
+    expect(view.tooltip).toBe('No Pomodoro running')
+    const countUp = { pomodoroTimer: false, runActive: false }
+    expect(trayPresentation(work, now, countUp).visible).toBe(false)
+  })
+
+  test('stays as an empty ring between sessions only with the Pomodoro timer', () => {
+    const pomodoro = { pomodoroTimer: true, runActive: false }
+    const countUp = { pomodoroTimer: false, runActive: false }
+    expect(trayPresentation(null, now, pomodoro).style).toBe('idle')
+    expect(trayPresentation({ ...work, runtimeMode: 'normal' }, now, countUp).visible).toBe(false)
+    const menu = trayMenu(null, now, pomodoro)
+    expect(menu[0]).toEqual({ type: 'header', label: 'No Pomodoro running' })
+    const items = menu.flatMap((entry) => (entry.type === 'item' ? [entry.command.action] : []))
+    expect(items).toEqual(['openPlan', 'openMain'])
+  })
+
+  test('a running session still counts down with the Pomodoro timer set', () => {
+    const running = { pomodoroTimer: true, runActive: true }
+    expect(trayPresentation(work, now, running).title).toBe('18:42')
+  })
+
   test('counts down while a block runs', () => {
     const view = trayPresentation(work, now + 2_000)
     expect(view).toMatchObject({ visible: true, title: '18:40', style: 'work', ticking: true })

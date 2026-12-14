@@ -5,6 +5,7 @@ import {
   trayMenu,
   trayPresentation,
   type TrayCommand,
+  type TrayContext,
   type TrayIconStyle
 } from './pomodoroTrayModel'
 
@@ -15,11 +16,14 @@ const RING_STEPS = 120
 /**
  * The menu bar status item for a running Pomodoro or focus session: a small
  * progress ring and the time left, with a native menu of session commands.
- * It only exists while a session runs, so normal tracking adds no icon.
+ * With the queue timer set to Pomodoro it stays as an empty ring between
+ * sessions, so it is clear no Pomodoro runs; otherwise it only exists while
+ * a session runs, so normal tracking adds no icon.
  */
 export class PomodoroTray {
   private tray: Tray | null = null
   private status: FloatingStatusUpdate | null = null
+  private context: TrayContext | null = null
   private ticker: ReturnType<typeof setInterval> | null = null
   private lastTitle = ''
   private lastIconKey = ''
@@ -32,6 +36,14 @@ export class PomodoroTray {
     this.render()
   }
 
+  setContext(context: TrayContext): void {
+    this.context = {
+      pomodoroTimer: context?.pomodoroTimer === true,
+      runActive: context?.runActive === true
+    }
+    this.render()
+  }
+
   destroy(): void {
     this.stopTicker()
     this.tray?.destroy()
@@ -41,7 +53,7 @@ export class PomodoroTray {
   private render(): void {
     if (process.platform !== 'darwin') return
     const now = Date.now()
-    const view = trayPresentation(this.status, now)
+    const view = trayPresentation(this.status, now, this.context)
     if (!view.visible) {
       this.destroy()
       return
@@ -101,24 +113,31 @@ export class PomodoroTray {
   }
 
   private buildMenu(): Menu {
-    const template: MenuItemConstructorOptions[] = trayMenu(this.status, Date.now()).map(
-      (entry) => {
-        if (entry.type === 'separator') return { type: 'separator' }
-        if (entry.type === 'header') return { label: entry.label, enabled: false }
-        return { label: entry.label, click: () => this.run(entry.command) }
-      }
-    )
+    const template: MenuItemConstructorOptions[] = trayMenu(
+      this.status,
+      Date.now(),
+      this.context
+    ).map((entry) => {
+      if (entry.type === 'separator') return { type: 'separator' }
+      if (entry.type === 'header') return { label: entry.label, enabled: false }
+      return { label: entry.label, click: () => this.run(entry.command) }
+    })
     return Menu.buildFromTemplate(template)
   }
 
   private run(command: TrayCommand): void {
     const window = this.mainWindow()
-    if (command.action === 'openMain' || command.action === 'chooseGoal') {
+    if (
+      command.action === 'openMain' ||
+      command.action === 'chooseGoal' ||
+      command.action === 'openPlan'
+    ) {
       if (window?.isMinimized()) window.restore()
       window?.show()
       window?.focus()
       if (command.action === 'chooseGoal')
         window?.webContents.send('tempo-desktop-command', 'start-focus')
+      if (command.action === 'openPlan') window?.webContents.send('tempo-desktop-command', 'plan')
       return
     }
     window?.webContents.send('floating-focus-command', command)
