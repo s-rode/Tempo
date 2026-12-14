@@ -21,6 +21,8 @@ export interface FloatingStatusUpdate {
   animateTimerDigits?: boolean
   /** When false the compact timers and daily totals show whole minutes only. */
   showTimerSeconds?: boolean
+  /** Classic black pills, or ring and time drawn light (on the menu bar) or dark (in a capsule). */
+  notchStyle?: 'classic' | 'light' | 'dark'
   categoryDetails?: Category
   availableCategories?: Category[]
   /** Foreground app/site identity. Kept separate from the AI-derived label. */

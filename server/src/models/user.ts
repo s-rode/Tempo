@@ -120,6 +120,8 @@ const userSchema = new mongoose.Schema({
     },
     animateNotchTimerDigits: { type: Boolean, default: false },
     notchTimerShowSeconds: { type: Boolean, default: true },
+    // Classic black pills, or ring and time drawn light (on the menu bar) or dark.
+    notchStyle: { type: String, enum: ['classic', 'light', 'dark'], default: 'light' },
     sessionTransitionAlerts: { type: Boolean, default: true },
     playSessionTransitionChime: { type: Boolean, default: true },
     workdayTimerResetAtMs: { type: Number, default: null },

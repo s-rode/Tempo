@@ -424,6 +424,7 @@ const DistractionStatusBar = ({
       statusStartedAtMs: notchTimers.statusStartedAtMs,
       animateTimerDigits: electronSettings?.animateNotchTimerDigits === true,
       showTimerSeconds: electronSettings?.notchTimerShowSeconds !== false,
+      notchStyle: electronSettings?.notchStyle ?? 'light',
       categoryDetails: categoryDetailsForFloatingWindow,
       availableCategories: userCategories as Category[],
       itemType,
@@ -507,6 +508,7 @@ const DistractionStatusBar = ({
     electronSettings?.notchTimerMode,
     electronSettings?.animateNotchTimerDigits,
     electronSettings?.notchTimerShowSeconds,
+    electronSettings?.notchStyle,
     distractionStreakStartedAtMs,
     pullBackAfterMs
   ])
