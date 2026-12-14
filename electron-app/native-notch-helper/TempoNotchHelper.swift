@@ -8,7 +8,7 @@ private let protocolVersion = 5
 private let panelWidth: CGFloat = 520
 // The native panel stays large enough to animate in place, but the visible
 // shape and hit region use the exact current content height below.
-private let panelHeight: CGFloat = 200
+private let panelHeight: CGFloat = 212
 private let maximumExpandedPanelHeight: CGFloat = 192
 // The normal details view has a compact final command row. Reserve one
 // additional macOS spacing unit beneath it so its native 22-point controls
@@ -45,6 +45,16 @@ private var notchInk: Color {
 private let notchPaper = Color(red: 0.973, green: 0.969, blue: 0.957)
 // A clear red, so a distraction reads at a glance beside the white ring.
 private let distractionRed = Color(red: 0.89, green: 0.30, blue: 0.27)
+// Status colours: system colours on black, calmer Sage colours on paper.
+private var notchGreen: Color {
+  activeNotchStyle == .light ? Color(red: 0.416, green: 0.490, blue: 0.298) : .green
+}
+private var notchRed: Color {
+  activeNotchStyle == .light ? Color(red: 0.71, green: 0.30, blue: 0.24) : .red
+}
+private var notchOrange: Color {
+  activeNotchStyle == .light ? Color(red: 0.74, green: 0.52, blue: 0.16) : .orange
+}
 
 struct HelperCategory: Codable, Identifiable {
   let id: String
@@ -364,7 +374,8 @@ final class NotchController: NSObject, ObservableObject {
       panelWidth: panelWidth, panelHeight: panelHeight,
       notchWidth: geometry.notchWidth, menuBarHeight: geometry.menuBarHeight,
       pillWidth: pillWidth, notchGap: notchGap, expandedHeight: expandedContentHeight,
-      cardGap: activeNotchStyle == .light ? lightCardGap : 0
+      // The card sits lower and adds a little bottom padding of its own.
+      cardGap: activeNotchStyle == .light ? lightCardGap + 8 : 0
     )
   }
 
@@ -1100,9 +1111,9 @@ private func formatPill(_ milliseconds: Double, precision: NotchTimerPrecision) 
 
 private func statusColor(_ value: String?) -> Color {
   switch value {
-  case "productive": return .green
-  case "unproductive": return .red
-  default: return .orange
+  case "productive": return notchGreen
+  case "unproductive": return notchRed
+  default: return notchOrange
   }
 }
 
@@ -1330,16 +1341,15 @@ struct RingTimerPill: View {
 
 /** The light style's open state: a paper card a little below the menu bar. */
 private struct LightNotchCard: View {
-  let height: CGFloat
-
   var body: some View {
     let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
     let increaseContrast = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
     shape
       .fill(notchPaper)
       .overlay(shape.stroke(Color.black.opacity(increaseContrast ? 0.30 : 0.12), lineWidth: increaseContrast ? 1 : 0.5))
-      .frame(width: panelWidth, height: height)
-      .shadow(color: Color.black.opacity(0.24), radius: 10, y: 4)
+      // A small shadow: the panel ends just below the card and would clip a wide one.
+      .shadow(color: Color.black.opacity(0.22), radius: 4, y: 2)
+      .accessibilityHidden(true)
   }
 }
 
@@ -1437,7 +1447,7 @@ private struct DistractionAttentionCard: View {
       HStack(alignment: .firstTextBaseline, spacing: 6) {
         Image(systemName: "exclamationmark.circle.fill")
           .font(.system(size: 12, weight: .semibold))
-          .foregroundStyle(.red.opacity(0.88))
+          .foregroundStyle(notchRed.opacity(0.88))
           .accessibilityHidden(true)
         Text("Focus check")
           .font(.system(size: 11, weight: .semibold))
@@ -1484,7 +1494,7 @@ private struct PullBackCard: View {
       HStack(alignment: .firstTextBaseline, spacing: 6) {
         Image(systemName: "arrow.uturn.backward.circle.fill")
           .font(.system(size: 12, weight: .semibold))
-          .foregroundStyle(.orange.opacity(0.9))
+          .foregroundStyle(notchOrange.opacity(0.9))
           .accessibilityHidden(true)
         Text("Time to come back")
           .font(.system(size: 11, weight: .semibold))
@@ -1520,8 +1530,8 @@ private enum NotchActionTone: Equatable {
   var accent: Color {
     switch self {
     case .neutral: return notchInk
-    case .productive: return .green
-    case .destructive: return .red
+    case .productive: return notchGreen
+    case .destructive: return notchRed
     }
   }
 
@@ -1534,15 +1544,22 @@ private struct NotchActionStyle: ButtonStyle {
   func makeBody(configuration: Configuration) -> some View {
     configuration.label
       .font(.system(size: 11, weight: .semibold))
-      .foregroundStyle(notchInk.opacity(configuration.isPressed ? 0.78 : 0.94))
+      .foregroundStyle(activeNotchStyle == .light && !tone.isNeutral ? tone.accent : notchInk.opacity(configuration.isPressed ? 0.78 : 0.94))
       .padding(.horizontal, 7)
       .frame(minHeight: 22)
       .background {
         let shape = RoundedRectangle(cornerRadius: 5, style: .continuous)
         ZStack {
-          shape.fill(tone.isNeutral ? notchInk.opacity(configuration.isPressed ? 0.16 : 0.09) : tone.accent.opacity(configuration.isPressed ? 0.46 : 0.28))
-          shape.stroke(tone.isNeutral ? notchInk.opacity(0.16) : tone.accent.opacity(0.62), lineWidth: 0.75)
+          if activeNotchStyle == .light {
+            // Paper card: white buttons with a hairline, tinted ones for status.
+            shape.fill(tone.isNeutral ? Color.white.opacity(configuration.isPressed ? 0.6 : 1) : tone.accent.opacity(configuration.isPressed ? 0.22 : 0.12))
+            shape.stroke(tone.isNeutral ? notchInk.opacity(0.16) : tone.accent.opacity(0.5), lineWidth: 0.6)
+          } else {
+            shape.fill(tone.isNeutral ? notchInk.opacity(configuration.isPressed ? 0.16 : 0.09) : tone.accent.opacity(configuration.isPressed ? 0.46 : 0.28))
+            shape.stroke(tone.isNeutral ? notchInk.opacity(0.16) : tone.accent.opacity(0.62), lineWidth: 0.75)
+          }
         }
+        .shadow(color: Color.black.opacity(activeNotchStyle == .light && tone.isNeutral ? 0.06 : 0), radius: 0.5, y: 0.5)
       }
       .contentShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
   }
@@ -1578,7 +1595,7 @@ private struct NotchCategoryControl: View {
       .frame(minHeight: 20)
       .background {
         RoundedRectangle(cornerRadius: 5, style: .continuous)
-          .fill(notchInk.opacity(isEnabled ? 0.075 : 0.035))
+          .fill(activeNotchStyle == .light ? Color.white.opacity(isEnabled ? 1 : 0.6) : notchInk.opacity(isEnabled ? 0.075 : 0.035))
           .overlay {
             RoundedRectangle(cornerRadius: 5, style: .continuous)
               .stroke(notchInk.opacity(isEnabled ? 0.14 : 0.08), lineWidth: 0.7)
@@ -1651,7 +1668,7 @@ private struct NotchUncertainChoice: View {
 
   private var chipBackground: some View {
     RoundedRectangle(cornerRadius: 5, style: .continuous)
-      .fill(notchInk.opacity(0.075))
+      .fill(activeNotchStyle == .light ? Color.white : notchInk.opacity(0.075))
       .overlay {
         RoundedRectangle(cornerRadius: 5, style: .continuous)
           .stroke(notchInk.opacity(0.14), lineWidth: 0.7)
@@ -1726,8 +1743,8 @@ struct NotchRootView: View {
   }
   private var sessionTint: Color {
     if controller.status.trackingState == "paused" { return notchInk.opacity(0.6) }
-    if controller.status.trackingState == "break" { return .orange }
-    return .green
+    if controller.status.trackingState == "break" { return notchOrange }
+    return notchGreen
   }
   private var pomodoroBlockNumber: Int {
     controller.status.workBlockNumber ?? ((controller.status.phaseIndex ?? 0) / 2 + 1)
@@ -1778,7 +1795,7 @@ struct NotchRootView: View {
     }
   }
   private var transitionTint: Color {
-    transitionNotice?.kind == "break_started" ? .orange : .green
+    transitionNotice?.kind == "break_started" ? notchOrange : notchGreen
   }
   private var distractionContext: String {
     let source = activitySource ?? "Current activity"
@@ -1837,15 +1854,8 @@ struct NotchRootView: View {
       let style = activeNotchStyle
       let cardOffset: CGFloat = style == .light ? lightCardGap : 0
       ZStack(alignment: .topLeading) {
-        if style == .light {
-          // Nothing covers the camera here; only the open state draws a card.
-          if controller.expanded {
-            LightNotchCard(height: max(0, expandedContentHeight - controller.geometry.menuBarHeight))
-              .offset(y: controller.geometry.menuBarHeight + cardOffset)
-              .transition(.opacity.combined(with: .scale(scale: 0.97, anchor: .top)))
-              .accessibilityHidden(true)
-          }
-        } else {
+        // Light covers nothing at the camera; its open state is a card below.
+        if style != .light {
           NotchSurface(
             shape: NotchMorphShape(
               progress: controller.expanded ? 1 : 0,
@@ -1862,9 +1872,20 @@ struct NotchRootView: View {
           .accessibilityHidden(true)
         }
         if controller.expanded {
-          details
-            .offset(y: controller.geometry.menuBarHeight + 5 + cardOffset)
-            .transition(.opacity.combined(with: .move(edge: .top)))
+          if style == .light {
+            // The card wraps its content, so short states leave no empty space.
+            details
+              .padding(.top, 5)
+              .padding(.bottom, 12)
+              .background(LightNotchCard())
+              .padding(.horizontal, 6)
+              .offset(y: controller.geometry.menuBarHeight + cardOffset)
+              .transition(.opacity.combined(with: .scale(scale: 0.97, anchor: .top)))
+          } else {
+            details
+              .offset(y: controller.geometry.menuBarHeight + 5)
+              .transition(.opacity.combined(with: .move(edge: .top)))
+          }
         }
         Group {
           if style == .classic {
@@ -2130,7 +2151,7 @@ struct NotchRootView: View {
         } else if controller.status.latestStatus == "unproductive", let nudge = controller.status.nudgeBody {
           Text(nudge)
             .font(.system(size: 10, weight: .regular))
-            .foregroundStyle(.red.opacity(0.88))
+            .foregroundStyle(notchRed.opacity(0.88))
             .lineLimit(1)
         } else if !hasActiveSessionPresentation, let reasoning = controller.status.categoryReasoning {
           Text(reasoning)
@@ -2216,7 +2237,8 @@ struct NotchRootView: View {
     }
     .padding(.horizontal, 16)
     .padding(.top, hasActiveSessionPresentation ? 4 : 5)
-    .frame(width: panelWidth, alignment: .leading)
+    // The light card is inset a little so its shadow fits inside the panel.
+    .frame(width: activeNotchStyle == .light ? panelWidth - 12 : panelWidth, alignment: .leading)
   }
 
   private var suspensionDescription: String {
