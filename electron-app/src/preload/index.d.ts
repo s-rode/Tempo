@@ -115,6 +115,7 @@ declare global {
       getChromeTrackingEnabled: () => Promise<boolean>
       setChromeTrackingEnabled: (enabled: boolean) => Promise<boolean>
       refreshCurrentActivity: () => Promise<boolean>
+      setPomodoroTrayContext: (context: { pomodoroTimer: boolean; runActive: boolean }) => void
       getAppIconDataUrl: (appName: string) => Promise<string | null>
       getMonitoringHealth: () => Promise<{
         state: 'starting' | 'active' | 'paused' | 'degraded'

@@ -21,7 +21,10 @@ export const QUEUE_TIMERS: { value: QueueTimer; label: string; detail: string }[
   { value: 'pomodoro', label: 'Pomodoro', detail: '30-minute blocks with breaks until done' }
 ]
 
-const storedTimer = (): QueueTimer => {
+/** Fired on `window` when the queue's timer changes, so the menu bar can follow. */
+export const QUEUE_TIMER_CHANGED = 'tempo-queue-timer-changed'
+
+export const storedTimer = (): QueueTimer => {
   try {
     const value = localStorage.getItem(TIMER_KEY)
     return value === 'open' || value === 'pomodoro' ? value : 'estimate'
@@ -202,6 +205,7 @@ export function useQueueSession(runtime: FocusRuntimeSnapshot | undefined, queue
         /* the choice then lasts for this window only */
       }
       setTimerState(value)
+      window.dispatchEvent(new CustomEvent(QUEUE_TIMER_CHANGED, { detail: value }))
     },
     defaultMinutes,
     setDefaultMinutes: (minutes: number) => {

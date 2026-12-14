@@ -70,6 +70,7 @@ function App() {
     notchHelper = new NotchHelper(() => mainWindow)
     pomodoroTray = new PomodoroTray(() => mainWindow)
     notchHelper.onStatus = (status) => pomodoroTray?.update(status)
+    ipcMain.on('pomodoro-tray-context', (_event, context) => pomodoroTray?.setContext(context))
     await notchHelper.start()
     firefoxCompanion = new FirefoxCompanionMonitor(
       (status) => {

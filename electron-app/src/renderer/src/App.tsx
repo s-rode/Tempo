@@ -25,6 +25,11 @@ import { PaneResizeHandle } from './components/layout/PaneResizeHandle'
 import { useWindowWidth } from './hooks/useWindowWidth'
 import { trpc } from './utils/trpc'
 import { useReminderUpdates } from './hooks/useReminders'
+import {
+  QUEUE_TIMER_CHANGED,
+  storedTimer,
+  type QueueTimer
+} from './components/planner/useQueueSession'
 
 export const APP_NAME = 'Tempo' + (process.env.NODE_ENV === 'development' ? ' Dev' : '')
 export const APP_USP = 'The first context and goal-aware distraction and productivity tracker.'
@@ -122,6 +127,21 @@ export function MainAppContent() {
     { enabled: !!token }
   )
   const focusRuntimeUtils = trpc.useContext()
+  const [queueTimer, setQueueTimer] = useState<QueueTimer>(storedTimer)
+  useEffect(() => {
+    const changed = (event: Event) => setQueueTimer((event as CustomEvent<QueueTimer>).detail)
+    window.addEventListener(QUEUE_TIMER_CHANGED, changed)
+    return () => window.removeEventListener(QUEUE_TIMER_CHANGED, changed)
+  }, [])
+  // The menu bar timer follows the run itself, not only the notch status, which
+  // stops updating when the view that sends it closes with the session.
+  const focusRuntimeLoaded = focusRuntime !== undefined
+  const focusRunActive = Boolean(focusRuntime?.run)
+  const pomodoroTimer = plannerSource?.source === 'planner' && queueTimer === 'pomodoro'
+  useEffect(() => {
+    if (!focusRuntimeLoaded) return
+    window.api?.setPomodoroTrayContext?.({ pomodoroTimer, runActive: focusRunActive })
+  }, [focusRuntimeLoaded, focusRunActive, pomodoroTimer])
   useEffect(() => window.api?.onCalendarRuntimeChanged(() => {
     void focusRuntimeUtils.focusRuntime.getState.invalidate()
     void focusRuntimeUtils.activeWindowEvents.invalidate()

@@ -221,6 +221,8 @@ const api = {
   setChromeTrackingEnabled: (enabled: boolean): Promise<boolean> =>
     ipcRenderer.invoke('set-chrome-tracking-enabled', enabled),
   refreshCurrentActivity: (): Promise<boolean> => ipcRenderer.invoke('refresh-current-activity'),
+  setPomodoroTrayContext: (context: { pomodoroTimer: boolean; runActive: boolean }): void =>
+    ipcRenderer.send('pomodoro-tray-context', context),
   getAppIconDataUrl: (appName: string): Promise<string | null> =>
     ipcRenderer.invoke('get-app-icon-data-url', appName),
   getMonitoringHealth: () => ipcRenderer.invoke('get-monitoring-health'),
