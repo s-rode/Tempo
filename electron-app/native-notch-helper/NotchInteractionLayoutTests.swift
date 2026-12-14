@@ -42,6 +42,15 @@ struct NotchInteractionLayoutTests {
             expect(contains(expanded, 260, menuHeight + 1), "expanded content under camera is interactive")
             expect(contains(expanded, 1, height - 1), "expanded content covers full width and height")
             expect(!contains(expanded, -1, menuHeight + 1), "outside panel passes through")
+
+            // The light style's card sits a little lower; its last row stays clickable.
+            let card = NotchInteractionLayout(
+              panelWidth: 520, panelHeight: 194, notchWidth: notchWidth,
+              menuBarHeight: menuHeight, pillWidth: 78, notchGap: 8, expandedHeight: height, cardGap: 6
+            ).interactionRects(expanded: true, isFlipped: flipped)
+            expect(contains(card, 260, height + 5), "detached card bottom is interactive")
+            expect(!contains(card, 260, height + 7), "space below the card passes through")
+            expect(!contains(card, 260, menuHeight / 2), "camera strip passes through with a card")
           }
         }
       }

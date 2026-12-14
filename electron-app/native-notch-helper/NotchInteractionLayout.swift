@@ -11,6 +11,8 @@ struct NotchInteractionLayout {
   let pillWidth: CGFloat
   let notchGap: CGFloat
   let expandedHeight: CGFloat
+  /// Space between the menu bar and a detached card (the light style).
+  var cardGap: CGFloat = 0
 
   private func rect(x: CGFloat, top: CGFloat, width: CGFloat, height: CGFloat, isFlipped: Bool) -> CGRect {
     CGRect(x: x, y: isFlipped ? top : panelHeight - top - height, width: width, height: height)
@@ -29,7 +31,7 @@ struct NotchInteractionLayout {
     if expanded && expandedHeight > menuBarHeight {
       regions.append(rect(
         x: 0, top: menuBarHeight, width: panelWidth,
-        height: expandedHeight - menuBarHeight, isFlipped: isFlipped
+        height: expandedHeight - menuBarHeight + cardGap, isFlipped: isFlipped
       ))
     }
     return regions
