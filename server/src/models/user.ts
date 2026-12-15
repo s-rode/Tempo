@@ -120,6 +120,11 @@ const userSchema = new mongoose.Schema({
     },
     animateNotchTimerDigits: { type: Boolean, default: false },
     notchTimerShowSeconds: { type: Boolean, default: true },
+    // Classic black pills, or ring and time drawn light (on the menu bar) or dark.
+    notchStyle: { type: String, enum: ['classic', 'light', 'dark'], default: 'light' },
+    // What the focus ring fills toward: the session's focus share or a daily goal.
+    notchFocusRing: { type: String, enum: ['share', 'daily_goal'], default: 'share' },
+    dailyFocusGoalMinutes: { type: Number, default: 360, min: 15, max: 960 },
     sessionTransitionAlerts: { type: Boolean, default: true },
     playSessionTransitionChime: { type: Boolean, default: true },
     workdayTimerResetAtMs: { type: Number, default: null },

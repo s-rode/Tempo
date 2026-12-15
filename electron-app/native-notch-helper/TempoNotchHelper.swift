@@ -8,7 +8,7 @@ private let protocolVersion = 5
 private let panelWidth: CGFloat = 520
 // The native panel stays large enough to animate in place, but the visible
 // shape and hit region use the exact current content height below.
-private let panelHeight: CGFloat = 194
+private let panelHeight: CGFloat = 212
 private let maximumExpandedPanelHeight: CGFloat = 192
 // The normal details view has a compact final command row. Reserve one
 // additional macOS spacing unit beneath it so its native 22-point controls
@@ -26,6 +26,35 @@ private let sessionExpandedPanelHeight: CGFloat = 192
 private let pillWidth: CGFloat = 78
 private let pillHeight: CGFloat = 21
 private let notchGap: CGFloat = 8
+// The light style opens a separate card this far below the menu bar.
+private let lightCardGap: CGFloat = 6
+
+/// How the notch timers look. Classic is the original pair of black pills;
+/// Light draws ring and time straight on the menu bar, like a status item;
+/// Dark puts the same ring and time in a quiet black capsule.
+enum NotchStyle: String { case classic, light, dark }
+
+/// Set from each status before it is published, read while drawing. Only the
+/// main thread touches it; the root view's identity changes with it.
+private var activeNotchStyle: NotchStyle = .light
+
+/// Text and hairlines in the open notch: white on black, ink on the light card.
+private var notchInk: Color {
+  activeNotchStyle == .light ? Color(red: 0.141, green: 0.153, blue: 0.133) : .white
+}
+private let notchPaper = Color(red: 0.973, green: 0.969, blue: 0.957)
+// A clear red, so a distraction reads at a glance beside the white ring.
+private let distractionRed = Color(red: 0.89, green: 0.30, blue: 0.27)
+// Status colours: system colours on black, calmer Sage colours on paper.
+private var notchGreen: Color {
+  activeNotchStyle == .light ? Color(red: 0.416, green: 0.490, blue: 0.298) : .green
+}
+private var notchRed: Color {
+  activeNotchStyle == .light ? Color(red: 0.71, green: 0.30, blue: 0.24) : .red
+}
+private var notchOrange: Color {
+  activeNotchStyle == .light ? Color(red: 0.74, green: 0.52, blue: 0.16) : .orange
+}
 
 struct HelperCategory: Codable, Identifiable {
   let id: String
@@ -123,6 +152,10 @@ struct StatusPayload: Codable {
   let playSessionTransitionChime: Bool?
   let showDistractionNotchAlerts: Bool?
   let transitionNotice: FocusTransitionNotice?
+  /// "classic", "light" or "dark"; missing means light.
+  var notchStyle: String? = nil
+  /// When set, the focus ring fills toward this much focused time today.
+  var dailyFocusGoalMs: Double? = nil
   /// Opaque id of a foreground capture that has no stored event yet.
   var correctionCaptureId: String? = nil
   /// Start of the current continuous distraction; nil while not distracted.
@@ -249,6 +282,10 @@ final class NotchController: NSObject, ObservableObject {
   private var pullBackStreakStartedAtMs: Double?
   private var pullBackSnoozedUntilMs: Double?
   @Published var geometry: NotchGeometry
+  /// Whether the menu bar draws light text, so the light style matches it.
+  @Published private(set) var menuBarIsDark = true
+  private var menuBarProbe: NSStatusItem?
+  private var menuBarAppearanceObservation: NSKeyValueObservation?
 
   private let panel: TempoNotchPanel
   private var hoverOpenWork: DispatchWorkItem?
@@ -277,12 +314,33 @@ final class NotchController: NSObject, ObservableObject {
     self.host = host
     overlapMonitor = NotchOverlapMonitor { [weak self] in self?.setPillsSuppressed($0) }
     panel.contentView = host
+    observeMenuBarAppearance()
     positionPanel()
     panel.orderFrontRegardless()
     host.refreshInteractionRegions()
     refreshBackgroundWork()
     emit(type: "ready")
     emit(type: "visibilityChanged", extra: ["visible": true])
+  }
+
+  /// The menu bar can be dark while the system is light (and the other way
+  /// round), so ask a zero-width status item which appearance it draws in.
+  private func observeMenuBarAppearance() {
+    let item = NSStatusBar.system.statusItem(withLength: 0)
+    menuBarProbe = item
+    guard let button = item.button else { return }
+    let isDark: (NSAppearance) -> Bool = { appearance in
+      let match = appearance.bestMatch(from: [.aqua, .darkAqua, .vibrantLight, .vibrantDark])
+      return match == .darkAqua || match == .vibrantDark
+    }
+    menuBarIsDark = isDark(button.effectiveAppearance)
+    menuBarAppearanceObservation = button.observe(\.effectiveAppearance, options: [.new]) { [weak self] button, _ in
+      let dark = isDark(button.effectiveAppearance)
+      Task { @MainActor in
+        guard let self, self.menuBarIsDark != dark else { return }
+        self.menuBarIsDark = dark
+      }
+    }
   }
 
   func positionPanel() {
@@ -315,7 +373,9 @@ final class NotchController: NSObject, ObservableObject {
     NotchInteractionLayout(
       panelWidth: panelWidth, panelHeight: panelHeight,
       notchWidth: geometry.notchWidth, menuBarHeight: geometry.menuBarHeight,
-      pillWidth: pillWidth, notchGap: notchGap, expandedHeight: expandedContentHeight
+      pillWidth: pillWidth, notchGap: notchGap, expandedHeight: expandedContentHeight,
+      // The card sits lower and adds a little bottom padding of its own.
+      cardGap: activeNotchStyle == .light ? lightCardGap + 8 : 0
     )
   }
 
@@ -461,6 +521,7 @@ final class NotchController: NSObject, ObservableObject {
   func apply(status next: StatusPayload) {
     let previous = previousStatus
     previousStatus = next.latestStatus
+    activeNotchStyle = NotchStyle(rawValue: next.notchStyle ?? "") ?? .light
     status = next
     // Status changes must render at the instant they arrive, rather than
     // waiting for the next one-second display tick.
@@ -1050,9 +1111,9 @@ private func formatPill(_ milliseconds: Double, precision: NotchTimerPrecision) 
 
 private func statusColor(_ value: String?) -> Color {
   switch value {
-  case "productive": return .green
-  case "unproductive": return .red
-  default: return .orange
+  case "productive": return notchGreen
+  case "unproductive": return notchRed
+  default: return notchOrange
   }
 }
 
@@ -1212,6 +1273,86 @@ struct TimerPill: View {
   }
 }
 
+/**
+ Ring and time for the light and dark styles, drawn like the Pomodoro item in
+ the menu bar. The ring shows this side's share of the session; a distraction
+ turns the whole ring red.
+ */
+struct RingTimerPill: View {
+  let label: String
+  let elapsedMilliseconds: Double
+  let share: Double
+  let precision: NotchTimerPrecision
+  let active: Bool
+  let alert: Bool
+  let paused: Bool
+  let isFrozen: Bool
+  let animateDigits: Bool
+  let style: NotchStyle
+  let menuBarIsDark: Bool
+  var hovered = false
+
+  private var displayValue: Int {
+    let divisor = precision == .minutes ? 60_000 : 1_000
+    return max(0, Int(elapsedMilliseconds / Double(divisor)))
+  }
+
+  private var text: String { formatPill(elapsedMilliseconds, precision: precision) }
+
+  /// Light follows the menu bar's own text colour; dark always sits on black.
+  private var foreground: Color {
+    style == .dark || menuBarIsDark ? .white : Color.black.opacity(0.85)
+  }
+
+  private var showsAlert: Bool { alert && !paused }
+
+  var body: some View {
+    let ring = showsAlert ? distractionRed : foreground
+    HStack(spacing: 5) {
+      ZStack {
+        Circle()
+          .stroke(ring.opacity(showsAlert ? 0.38 : 0.30), lineWidth: 1.8)
+        Circle()
+          .trim(from: 0, to: CGFloat(min(1, max(0, share))))
+          .stroke(ring.opacity(paused ? 0.45 : active || showsAlert ? 1 : 0.62), style: StrokeStyle(lineWidth: 1.8, lineCap: .butt))
+          .rotationEffect(.degrees(-90))
+      }
+      .frame(width: 12, height: 12)
+      NativeClockTimerText(identity: label, text: text, value: displayValue, precision: precision, isFrozen: isFrozen, animationsEnabled: animateDigits)
+    }
+    .foregroundStyle(paused ? foreground.opacity(0.5) : active || showsAlert ? foreground : foreground.opacity(0.62))
+    .frame(width: pillWidth, height: pillHeight)
+    .background {
+      let shape = Capsule(style: .continuous)
+      ZStack {
+        if style == .dark {
+          shape.fill(Color.black.opacity(paused ? 0.78 : 0.92))
+          shape.stroke(Color.white.opacity(0.12), lineWidth: 0.7)
+        }
+        if hovered {
+          RoundedRectangle(cornerRadius: style == .dark ? pillHeight / 2 : 5, style: .continuous)
+            .fill(foreground.opacity(style == .dark ? 0.10 : 0.14))
+        }
+      }
+    }
+    .accessibilityLabel("\(label), \(text)\(paused ? ", paused" : active || showsAlert ? ", active" : "")")
+  }
+}
+
+/** The light style's open state: a paper card a little below the menu bar. */
+private struct LightNotchCard: View {
+  var body: some View {
+    let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+    let increaseContrast = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+    shape
+      .fill(notchPaper)
+      .overlay(shape.stroke(Color.black.opacity(increaseContrast ? 0.30 : 0.12), lineWidth: increaseContrast ? 1 : 0.5))
+      // A small shadow: the panel ends just below the card and would clip a wide one.
+      .shadow(color: Color.black.opacity(0.22), radius: 4, y: 2)
+      .accessibilityHidden(true)
+  }
+}
+
 /** A compact session-status row that keeps the current goal prominent. */
 private struct FocusSessionCard: View {
   let title: String
@@ -1233,13 +1374,13 @@ private struct FocusSessionCard: View {
         if let remaining {
           Text(remaining)
             .font(.system(size: 12, weight: .semibold).monospacedDigit())
-            .foregroundStyle(.white.opacity(0.92))
+            .foregroundStyle(notchInk.opacity(0.92))
         }
       }
       if let goal, !goal.isEmpty {
         Text(goal)
           .font(.system(size: 11, weight: .regular))
-          .foregroundStyle(.white.opacity(0.80))
+          .foregroundStyle(notchInk.opacity(0.80))
           .lineLimit(1)
       }
       // Keep this explicitly height-bound. A max-width overlay without a
@@ -1247,7 +1388,7 @@ private struct FocusSessionCard: View {
       // footer out of the fixed-height notch panel.
       GeometryReader { proxy in
         ZStack(alignment: .leading) {
-          Rectangle().fill(.white.opacity(0.12))
+          Rectangle().fill(notchInk.opacity(0.12))
           Rectangle().fill(tint)
             .frame(width: max(2, proxy.size.width * progress), height: 3)
         }
@@ -1277,10 +1418,10 @@ private struct FocusTransitionCard: View {
       VStack(alignment: .leading, spacing: 2) {
         Text(title)
           .font(.system(size: 12, weight: .semibold))
-          .foregroundStyle(.white.opacity(0.96))
+          .foregroundStyle(notchInk.opacity(0.96))
         Text(message)
           .font(.system(size: 10, weight: .regular))
-          .foregroundStyle(.white.opacity(0.67))
+          .foregroundStyle(notchInk.opacity(0.67))
           .lineLimit(1)
       }
       Spacer(minLength: 0)
@@ -1306,24 +1447,24 @@ private struct DistractionAttentionCard: View {
       HStack(alignment: .firstTextBaseline, spacing: 6) {
         Image(systemName: "exclamationmark.circle.fill")
           .font(.system(size: 12, weight: .semibold))
-          .foregroundStyle(.red.opacity(0.88))
+          .foregroundStyle(notchRed.opacity(0.88))
           .accessibilityHidden(true)
         Text("Focus check")
           .font(.system(size: 11, weight: .semibold))
-          .foregroundStyle(.white.opacity(0.82))
+          .foregroundStyle(notchInk.opacity(0.82))
         Spacer(minLength: 6)
         Text(context)
           .font(.system(size: 10, weight: .regular))
-          .foregroundStyle(.white.opacity(0.58))
+          .foregroundStyle(notchInk.opacity(0.58))
           .lineLimit(1)
       }
       Text(title)
         .font(.system(size: 13, weight: .semibold))
-        .foregroundStyle(.white.opacity(0.96))
+        .foregroundStyle(notchInk.opacity(0.96))
         .lineLimit(1)
       Text(message)
         .font(.system(size: 10, weight: .regular))
-        .foregroundStyle(.white.opacity(0.72))
+        .foregroundStyle(notchInk.opacity(0.72))
         .lineLimit(2)
         .fixedSize(horizontal: false, vertical: true)
     }
@@ -1353,25 +1494,25 @@ private struct PullBackCard: View {
       HStack(alignment: .firstTextBaseline, spacing: 6) {
         Image(systemName: "arrow.uturn.backward.circle.fill")
           .font(.system(size: 12, weight: .semibold))
-          .foregroundStyle(.orange.opacity(0.9))
+          .foregroundStyle(notchOrange.opacity(0.9))
           .accessibilityHidden(true)
         Text("Time to come back")
           .font(.system(size: 11, weight: .semibold))
-          .foregroundStyle(.white.opacity(0.82))
+          .foregroundStyle(notchInk.opacity(0.82))
         Spacer(minLength: 6)
         Text([source, elapsed].compactMap { $0 }.joined(separator: " · "))
           .font(.system(size: 10, weight: .regular).monospacedDigit())
-          .foregroundStyle(.white.opacity(0.58))
+          .foregroundStyle(notchInk.opacity(0.58))
           .lineLimit(1)
       }
       Text(title)
         .font(.system(size: 15, weight: .semibold))
-        .foregroundStyle(.white)
+        .foregroundStyle(notchInk)
         .lineLimit(1)
         .truncationMode(.tail)
       Text(message)
         .font(.system(size: 10, weight: .regular))
-        .foregroundStyle(.white.opacity(0.72))
+        .foregroundStyle(notchInk.opacity(0.72))
         .lineLimit(2)
         .fixedSize(horizontal: false, vertical: true)
     }
@@ -1388,9 +1529,9 @@ private enum NotchActionTone: Equatable {
 
   var accent: Color {
     switch self {
-    case .neutral: return .white
-    case .productive: return .green
-    case .destructive: return .red
+    case .neutral: return notchInk
+    case .productive: return notchGreen
+    case .destructive: return notchRed
     }
   }
 
@@ -1403,15 +1544,22 @@ private struct NotchActionStyle: ButtonStyle {
   func makeBody(configuration: Configuration) -> some View {
     configuration.label
       .font(.system(size: 11, weight: .semibold))
-      .foregroundStyle(Color.white.opacity(configuration.isPressed ? 0.78 : 0.94))
+      .foregroundStyle(activeNotchStyle == .light && !tone.isNeutral ? tone.accent : notchInk.opacity(configuration.isPressed ? 0.78 : 0.94))
       .padding(.horizontal, 7)
       .frame(minHeight: 22)
       .background {
         let shape = RoundedRectangle(cornerRadius: 5, style: .continuous)
         ZStack {
-          shape.fill(tone.isNeutral ? Color.white.opacity(configuration.isPressed ? 0.16 : 0.09) : tone.accent.opacity(configuration.isPressed ? 0.46 : 0.28))
-          shape.stroke(tone.isNeutral ? Color.white.opacity(0.16) : tone.accent.opacity(0.62), lineWidth: 0.75)
+          if activeNotchStyle == .light {
+            // Paper card: white buttons with a hairline, tinted ones for status.
+            shape.fill(tone.isNeutral ? Color.white.opacity(configuration.isPressed ? 0.6 : 1) : tone.accent.opacity(configuration.isPressed ? 0.22 : 0.12))
+            shape.stroke(tone.isNeutral ? notchInk.opacity(0.16) : tone.accent.opacity(0.5), lineWidth: 0.6)
+          } else {
+            shape.fill(tone.isNeutral ? notchInk.opacity(configuration.isPressed ? 0.16 : 0.09) : tone.accent.opacity(configuration.isPressed ? 0.46 : 0.28))
+            shape.stroke(tone.isNeutral ? notchInk.opacity(0.16) : tone.accent.opacity(0.62), lineWidth: 0.75)
+          }
         }
+        .shadow(color: Color.black.opacity(activeNotchStyle == .light && tone.isNeutral ? 0.06 : 0), radius: 0.5, y: 0.5)
       }
       .contentShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
   }
@@ -1438,19 +1586,19 @@ private struct NotchCategoryControl: View {
         if isEnabled {
           Image(systemName: "chevron.down")
             .font(.system(size: 7, weight: .semibold))
-            .foregroundStyle(.white.opacity(0.54))
+            .foregroundStyle(notchInk.opacity(0.54))
         }
       }
       .font(.system(size: 10, weight: .medium))
-      .foregroundStyle(.white.opacity(isEnabled ? 0.78 : 0.64))
+      .foregroundStyle(notchInk.opacity(isEnabled ? 0.78 : 0.64))
       .padding(.horizontal, 6)
       .frame(minHeight: 20)
       .background {
         RoundedRectangle(cornerRadius: 5, style: .continuous)
-          .fill(Color.white.opacity(isEnabled ? 0.075 : 0.035))
+          .fill(activeNotchStyle == .light ? Color.white.opacity(isEnabled ? 1 : 0.6) : notchInk.opacity(isEnabled ? 0.075 : 0.035))
           .overlay {
             RoundedRectangle(cornerRadius: 5, style: .continuous)
-              .stroke(Color.white.opacity(isEnabled ? 0.14 : 0.08), lineWidth: 0.7)
+              .stroke(notchInk.opacity(isEnabled ? 0.14 : 0.08), lineWidth: 0.7)
           }
       }
     }
@@ -1484,7 +1632,7 @@ private struct NotchUncertainChoice: View {
         Button(action: more) {
           Image(systemName: "ellipsis")
             .font(.system(size: 9, weight: .semibold))
-            .foregroundStyle(.white.opacity(0.62))
+            .foregroundStyle(notchInk.opacity(0.62))
             .frame(width: 20, height: 20)
             .background { chipBackground }
         }
@@ -1506,7 +1654,7 @@ private struct NotchUncertainChoice: View {
         Text(title)
       }
       .font(.system(size: 10, weight: .medium))
-      .foregroundStyle(.white.opacity(0.84))
+      .foregroundStyle(notchInk.opacity(0.84))
       .padding(.horizontal, 6)
       .frame(minHeight: 20)
       .background { chipBackground }
@@ -1520,10 +1668,10 @@ private struct NotchUncertainChoice: View {
 
   private var chipBackground: some View {
     RoundedRectangle(cornerRadius: 5, style: .continuous)
-      .fill(Color.white.opacity(0.075))
+      .fill(activeNotchStyle == .light ? Color.white : notchInk.opacity(0.075))
       .overlay {
         RoundedRectangle(cornerRadius: 5, style: .continuous)
-          .stroke(Color.white.opacity(0.14), lineWidth: 0.7)
+          .stroke(notchInk.opacity(0.14), lineWidth: 0.7)
       }
   }
 }
@@ -1594,9 +1742,9 @@ struct NotchRootView: View {
     return format(max(0, until - controller.now.timeIntervalSince1970 * 1000))
   }
   private var sessionTint: Color {
-    if controller.status.trackingState == "paused" { return .white.opacity(0.6) }
-    if controller.status.trackingState == "break" { return .orange }
-    return .green
+    if controller.status.trackingState == "paused" { return notchInk.opacity(0.6) }
+    if controller.status.trackingState == "break" { return notchOrange }
+    return notchGreen
   }
   private var pomodoroBlockNumber: Int {
     controller.status.workBlockNumber ?? ((controller.status.phaseIndex ?? 0) / 2 + 1)
@@ -1647,13 +1795,26 @@ struct NotchRootView: View {
     }
   }
   private var transitionTint: Color {
-    transitionNotice?.kind == "break_started" ? .orange : .green
+    transitionNotice?.kind == "break_started" ? notchOrange : notchGreen
   }
   private var distractionContext: String {
     let source = activitySource ?? "Current activity"
     return "\(source) · \(totalText(distractedTime)) distracted"
   }
   private var expandedContentHeight: CGFloat { controller.expandedContentHeight }
+  /// Today's focus toward the daily goal when one is set, else the focused
+  /// share of this session's counted time.
+  private var focusedShare: Double {
+    if let goal = controller.status.dailyFocusGoalMs, goal > 0 {
+      return min(1, dailyProductiveTime / goal)
+    }
+    let total = productiveTime + distractedTime
+    return total > 0 ? productiveTime / total : 0
+  }
+  private var distractedShare: Double {
+    let total = productiveTime + distractedTime
+    return total > 0 ? distractedTime / total : 0
+  }
   private var pullBackGoal: String? {
     let goal = controller.status.phaseGoal?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     return goal.isEmpty ? nil : goal
@@ -1690,31 +1851,54 @@ struct NotchRootView: View {
   var body: some View {
     GeometryReader { proxy in
       let notchLeft = proxy.size.width / 2 - controller.geometry.notchWidth / 2
+      let style = activeNotchStyle
+      let cardOffset: CGFloat = style == .light ? lightCardGap : 0
       ZStack(alignment: .topLeading) {
-        NotchSurface(
-          shape: NotchMorphShape(
-            progress: controller.expanded ? 1 : 0,
-            notchWidth: controller.geometry.notchWidth,
-            menuBarHeight: controller.geometry.menuBarHeight,
-            expandedHeight: expandedContentHeight
-          ),
-          expanded: controller.expanded
-        )
-        // The hosting panel remains fixed so the morph has a stable anchor;
-        // only this clipped shape is visible and interactive at its content
-        // height. This prevents an empty black rectangle below short states.
-        .frame(width: panelWidth, height: maximumExpandedPanelHeight, alignment: .top)
-        .accessibilityHidden(true)
+        // Light covers nothing at the camera; its open state is a card below.
+        if style != .light {
+          NotchSurface(
+            shape: NotchMorphShape(
+              progress: controller.expanded ? 1 : 0,
+              notchWidth: controller.geometry.notchWidth,
+              menuBarHeight: controller.geometry.menuBarHeight,
+              expandedHeight: expandedContentHeight
+            ),
+            expanded: controller.expanded
+          )
+          // The hosting panel remains fixed so the morph has a stable anchor;
+          // only this clipped shape is visible and interactive at its content
+          // height. This prevents an empty black rectangle below short states.
+          .frame(width: panelWidth, height: maximumExpandedPanelHeight, alignment: .top)
+          .accessibilityHidden(true)
+        }
         if controller.expanded {
-          details
-            .offset(y: controller.geometry.menuBarHeight + 5)
-            .transition(.opacity.combined(with: .move(edge: .top)))
+          if style == .light {
+            // The card wraps its content, so short states leave no empty space.
+            details
+              .padding(.top, 5)
+              .padding(.bottom, 12)
+              .background(LightNotchCard())
+              .padding(.horizontal, 6)
+              .offset(y: controller.geometry.menuBarHeight + cardOffset)
+              .transition(.opacity.combined(with: .scale(scale: 0.97, anchor: .top)))
+          } else {
+            details
+              .offset(y: controller.geometry.menuBarHeight + 5)
+              .transition(.opacity.combined(with: .move(edge: .top)))
+          }
         }
         Group {
-          TimerPill(label: "Focused", elapsedMilliseconds: productiveTime, precision: timerPillPrecision, active: controller.status.latestStatus == "productive", paused: isManualPause, isFrozen: areTimerPillsFrozen, animateDigits: shouldAnimateTimerPills, color: .green, hovered: controller.hoveredPill == 0)
-            .position(x: notchLeft - notchGap - pillWidth / 2, y: controller.geometry.menuBarHeight / 2)
-          TimerPill(label: controller.status.latestStatus == "maybe" ? "Uncertain" : "Distracted", elapsedMilliseconds: distractedTime, precision: timerPillPrecision, active: controller.status.latestStatus == "unproductive", paused: isManualPause, isFrozen: areTimerPillsFrozen, animateDigits: shouldAnimateTimerPills, color: statusColor(controller.status.latestStatus), hovered: controller.hoveredPill == 1)
-            .position(x: notchLeft + controller.geometry.notchWidth + notchGap + pillWidth / 2, y: controller.geometry.menuBarHeight / 2)
+          if style == .classic {
+            TimerPill(label: "Focused", elapsedMilliseconds: productiveTime, precision: timerPillPrecision, active: controller.status.latestStatus == "productive", paused: isManualPause, isFrozen: areTimerPillsFrozen, animateDigits: shouldAnimateTimerPills, color: .green, hovered: controller.hoveredPill == 0)
+              .position(x: notchLeft - notchGap - pillWidth / 2, y: controller.geometry.menuBarHeight / 2)
+            TimerPill(label: controller.status.latestStatus == "maybe" ? "Uncertain" : "Distracted", elapsedMilliseconds: distractedTime, precision: timerPillPrecision, active: controller.status.latestStatus == "unproductive", paused: isManualPause, isFrozen: areTimerPillsFrozen, animateDigits: shouldAnimateTimerPills, color: statusColor(controller.status.latestStatus), hovered: controller.hoveredPill == 1)
+              .position(x: notchLeft + controller.geometry.notchWidth + notchGap + pillWidth / 2, y: controller.geometry.menuBarHeight / 2)
+          } else {
+            RingTimerPill(label: "Focused", elapsedMilliseconds: productiveTime, share: focusedShare, precision: timerPillPrecision, active: controller.status.latestStatus == "productive", alert: false, paused: isManualPause, isFrozen: areTimerPillsFrozen, animateDigits: shouldAnimateTimerPills, style: style, menuBarIsDark: controller.menuBarIsDark, hovered: controller.hoveredPill == 0)
+              .position(x: notchLeft - notchGap - pillWidth / 2, y: controller.geometry.menuBarHeight / 2)
+            RingTimerPill(label: controller.status.latestStatus == "maybe" ? "Uncertain" : "Distracted", elapsedMilliseconds: distractedTime, share: distractedShare, precision: timerPillPrecision, active: false, alert: controller.status.latestStatus == "unproductive", paused: isManualPause, isFrozen: areTimerPillsFrozen, animateDigits: shouldAnimateTimerPills, style: style, menuBarIsDark: controller.menuBarIsDark, hovered: controller.hoveredPill == 1)
+              .position(x: notchLeft + controller.geometry.notchWidth + notchGap + pillWidth / 2, y: controller.geometry.menuBarHeight / 2)
+          }
         }
         .opacity(controller.pillsSuppressed ? 0 : 1)
         .allowsHitTesting(!controller.pillsSuppressed)
@@ -1731,6 +1915,8 @@ struct NotchRootView: View {
         controller.setExpanded(false)
       }
       .onChange(of: controller.presentedTransitionNotice?.id) { _ in controller.addTimePickerOpen = false }
+      // Views read the style while drawing; rebuild them when it changes.
+      .id(style)
     }
     .frame(width: panelWidth, height: panelHeight, alignment: .top)
   }
@@ -1750,13 +1936,13 @@ struct NotchRootView: View {
           HStack(spacing: 7) {
             Image(systemName: "calendar.badge.clock").foregroundStyle(Color.blue)
             Text(notice.preview == true ? "Preview calendar reminder" : "Pause tracking for this event?")
-              .font(.system(size: 12, weight: .semibold)).foregroundStyle(.white)
+              .font(.system(size: 12, weight: .semibold)).foregroundStyle(notchInk)
           }
-          Text(notice.title).font(.system(size: 13, weight: .medium)).foregroundStyle(.white.opacity(0.96)).lineLimit(2)
+          Text(notice.title).font(.system(size: 13, weight: .medium)).foregroundStyle(notchInk.opacity(0.96)).lineLimit(2)
           Text("\(notice.calendarName) · \(Date(timeIntervalSince1970: notice.startMs / 1000).formatted(date: .omitted, time: .shortened))–\(Date(timeIntervalSince1970: notice.endMs / 1000).formatted(date: .omitted, time: .shortened))")
-            .font(.system(size: 10)).foregroundStyle(.white.opacity(0.68)).lineLimit(1)
+            .font(.system(size: 10)).foregroundStyle(notchInk.opacity(0.68)).lineLimit(1)
           Text(notice.preview == true ? "Try either action. Tracking will stay unchanged." : notice.startMs > controller.now.timeIntervalSince1970 * 1000 ? "Pause at the start; resume automatically at the end." : "Resume automatically when this event ends.")
-            .font(.system(size: 10)).foregroundStyle(.white.opacity(0.72))
+            .font(.system(size: 10)).foregroundStyle(notchInk.opacity(0.72))
           HStack(spacing: 8) {
             Button("Pause during event") { controller.respondToCalendar("pause") }
               .buttonStyle(.borderedProminent).tint(.blue).controlSize(.small).environment(\.colorScheme, .dark)
@@ -1775,7 +1961,7 @@ struct NotchRootView: View {
           message: transitionMessage,
           tint: transitionTint
         )
-        Rectangle().fill(.white.opacity(0.10)).frame(height: 1 / (NSScreen.main?.backingScaleFactor ?? 2))
+        Rectangle().fill(notchInk.opacity(0.10)).frame(height: 1 / (NSScreen.main?.backingScaleFactor ?? 2))
         if controller.addTimePickerOpen {
           HStack(spacing: 8) {
             Button("Cancel") { controller.addTimePickerOpen = false }
@@ -1788,7 +1974,7 @@ struct NotchRootView: View {
               .accessibilityIdentifier("tempo-add-session-time-slider")
             Text("\(Int(controller.addTimeMinutes)) min")
               .font(.system(size: 11, weight: .semibold).monospacedDigit())
-              .foregroundStyle(.white.opacity(0.86))
+              .foregroundStyle(notchInk.opacity(0.86))
               .frame(width: 52, alignment: .trailing)
             Button("Add") {
               let minutes = Int(controller.addTimeMinutes)
@@ -1861,7 +2047,7 @@ struct NotchRootView: View {
         }
       } else if controller.pullBackPresented {
         PullBackCard(goal: pullBackGoal, source: activitySource, elapsed: pullBackElapsed)
-        Rectangle().fill(.white.opacity(0.10)).frame(height: 1 / (NSScreen.main?.backingScaleFactor ?? 2))
+        Rectangle().fill(notchInk.opacity(0.10)).frame(height: 1 / (NSScreen.main?.backingScaleFactor ?? 2))
         HStack(spacing: 7) {
           openWindowButton
           Button("Change category…") { controller.openCategoryChooserFromPullBack() }
@@ -1880,7 +2066,7 @@ struct NotchRootView: View {
           message: notice.body,
           context: distractionContext
         )
-        Rectangle().fill(.white.opacity(0.10)).frame(height: 1 / (NSScreen.main?.backingScaleFactor ?? 2))
+        Rectangle().fill(notchInk.opacity(0.10)).frame(height: 1 / (NSScreen.main?.backingScaleFactor ?? 2))
         HStack(spacing: 7) {
           openWindowButton
           Button("Change category…") { controller.openCategoryChooserFromDistractionNotice() }
@@ -1898,12 +2084,12 @@ struct NotchRootView: View {
           Circle().fill(statusColor(controller.status.latestStatus)).frame(width: 6, height: 6)
           Text(statusHeading)
             .font(.system(size: 11, weight: .semibold))
-            .foregroundStyle(.white.opacity(0.92))
+            .foregroundStyle(notchInk.opacity(0.92))
           Spacer()
           Text("Today  \(totalText(dailyProductiveTime)) focused · \(totalText(dailyUnproductiveTime)) distracted")
-            .font(.system(size: 10, weight: .regular)).foregroundStyle(.white.opacity(0.62))
+            .font(.system(size: 10, weight: .regular)).foregroundStyle(notchInk.opacity(0.62))
         }
-        Rectangle().fill(.white.opacity(0.10)).frame(height: 1 / (NSScreen.main?.backingScaleFactor ?? 2))
+        Rectangle().fill(notchInk.opacity(0.10)).frame(height: 1 / (NSScreen.main?.backingScaleFactor ?? 2))
       }
       if hasActiveSessionPresentation {
         FocusSessionCard(
@@ -1917,19 +2103,19 @@ struct NotchRootView: View {
       if hasActiveSessionPresentation && controller.status.trackingState != "active" {
         Text(suspensionDescription)
           .font(.system(size: 11, weight: .regular))
-          .foregroundStyle(.white.opacity(0.66))
+          .foregroundStyle(notchInk.opacity(0.66))
           .lineLimit(1)
       } else {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
           Text(activityPrimaryText)
             .font(.system(size: 13, weight: .semibold))
-            .foregroundStyle(.white)
+            .foregroundStyle(notchInk)
             .lineLimit(1)
             .layoutPriority(-1)
           if let secondary = activitySecondaryText {
             Text(secondary)
               .font(.system(size: 11, weight: .regular))
-              .foregroundStyle(.white.opacity(0.62))
+              .foregroundStyle(notchInk.opacity(0.62))
               .lineLimit(1)
               .layoutPriority(-1)
           }
@@ -1960,28 +2146,28 @@ struct NotchRootView: View {
         if let summary = controller.status.activitySummary {
           Text(summary)
             .font(.system(size: 11, weight: .regular))
-            .foregroundStyle(.white.opacity(0.66))
+            .foregroundStyle(notchInk.opacity(0.66))
             .lineLimit(1)
         } else if controller.status.latestStatus == "unproductive", let nudge = controller.status.nudgeBody {
           Text(nudge)
             .font(.system(size: 10, weight: .regular))
-            .foregroundStyle(.red.opacity(0.88))
+            .foregroundStyle(notchRed.opacity(0.88))
             .lineLimit(1)
         } else if !hasActiveSessionPresentation, let reasoning = controller.status.categoryReasoning {
           Text(reasoning)
             .font(.system(size: 10, weight: .regular))
-            .foregroundStyle(.white.opacity(0.56))
+            .foregroundStyle(notchInk.opacity(0.56))
             .lineLimit(1)
         }
       }
-      Rectangle().fill(.white.opacity(0.10)).frame(height: 1 / (NSScreen.main?.backingScaleFactor ?? 2))
+      Rectangle().fill(notchInk.opacity(0.10)).frame(height: 1 / (NSScreen.main?.backingScaleFactor ?? 2))
       if controller.chooserOpen {
         HStack(spacing: 7) {
           Button("Cancel") { controller.toggleCategoryChooser() }
             .buttonStyle(NotchActionStyle(tone: .neutral))
           Text("Change category")
             .font(.system(size: 10, weight: .medium))
-            .foregroundStyle(.white.opacity(0.62))
+            .foregroundStyle(notchInk.opacity(0.62))
           ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
               ForEach(controller.status.availableCategories ?? []) { category in
@@ -2000,7 +2186,7 @@ struct NotchRootView: View {
             .buttonStyle(NotchActionStyle(tone: .neutral))
           Text("Pause for")
             .font(.system(size: 11, weight: .semibold))
-            .foregroundStyle(.white.opacity(0.72))
+            .foregroundStyle(notchInk.opacity(0.72))
           ForEach([1, 5, 20, 30, 60, 120], id: \.self) { minutes in
             Button(minutes < 60 ? "\(minutes)m" : "\(minutes / 60)h") {
               controller.requestPause(minutes: minutes)
@@ -2040,7 +2226,7 @@ struct NotchRootView: View {
           if let message = controller.recategorizeMessage {
             Text(message)
               .font(.system(size: 10, weight: .regular))
-              .foregroundStyle(.white.opacity(0.60))
+              .foregroundStyle(notchInk.opacity(0.60))
               .lineLimit(1)
           }
           Button("Hide") { controller.hide() }
@@ -2051,7 +2237,8 @@ struct NotchRootView: View {
     }
     .padding(.horizontal, 16)
     .padding(.top, hasActiveSessionPresentation ? 4 : 5)
-    .frame(width: panelWidth, alignment: .leading)
+    // The light card is inset a little so its shadow fits inside the panel.
+    .frame(width: activeNotchStyle == .light ? panelWidth - 12 : panelWidth, alignment: .leading)
   }
 
   private var suspensionDescription: String {
