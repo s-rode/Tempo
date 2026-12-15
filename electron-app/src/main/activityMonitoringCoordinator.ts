@@ -9,6 +9,7 @@ import {
   stopBoundary
 } from './appLiveness'
 import { tempoInternalRequest } from './localServer'
+import { SUSPENSION_CHECK_INTERVAL_MS, missedResumeBoundaries } from './staleSystemSuspension'
 import { randomUUID } from 'crypto'
 import { ActiveWindowDetails } from 'shared/dist/types.js'
 import { nativeWindows } from '../native-modules/native-windows'
@@ -54,6 +55,7 @@ export class ActivityMonitoringCoordinator {
   private journal: SystemBoundaryJournal | null = null
   private journalRetry: ReturnType<typeof setInterval> | null = null
   private livenessTimer: ReturnType<typeof setInterval> | null = null
+  private suspensionCheckTimer: ReturnType<typeof setInterval> | null = null
   private readonly powerHandlers = {
     suspend: () => this.onPowerBoundary('sleep'),
     resume: () => this.onPowerBoundary('wake'),
@@ -174,6 +176,7 @@ export class ActivityMonitoringCoordinator {
       powerMonitor.removeListener(event as any, listener)
     if (this.journalRetry) clearInterval(this.journalRetry)
     this.journalRetry = null
+    this.stopSuspensionCheck()
     nativeWindows.stopActiveWindowObserver()
     this.started = false
     this.rendererReady = false
@@ -332,6 +335,36 @@ export class ActivityMonitoringCoordinator {
       next.locked || next.sleeping ? (this.systemSuspension.suspendedAtMs ?? now) : null
     this.systemSuspension = next
     this.onSystemSuspensionChange?.(next)
+    if (next.locked || next.sleeping) this.startSuspensionCheck()
+    else this.stopSuspensionCheck()
+  }
+
+  /** See staleSystemSuspension.ts: ends a sleep/lock whose wake/unlock macOS held back. */
+  private startSuspensionCheck(): void {
+    if (this.suspensionCheckTimer) return
+    this.suspensionCheckTimer = setInterval(() => this.checkForMissedResume(), SUSPENSION_CHECK_INTERVAL_MS)
+  }
+
+  private stopSuspensionCheck(): void {
+    if (this.suspensionCheckTimer) clearInterval(this.suspensionCheckTimer)
+    this.suspensionCheckTimer = null
+  }
+
+  private checkForMissedResume(): void {
+    if (!this.started) return this.stopSuspensionCheck()
+    let missed: Array<'wake' | 'unlock'>
+    try {
+      missed = missedResumeBoundaries(this.systemSuspension, {
+        now: Date.now(),
+        screenLocked: powerMonitor.getSystemIdleState(1) === 'locked',
+        idleMs: powerMonitor.getSystemIdleTime() * 1_000
+      })
+    } catch {
+      return
+    }
+    // Same path as a real notification: records the boundary, releases the
+    // native gate and lets the next stable capture resume the session.
+    for (const kind of missed) this.onPowerBoundary(kind)
   }
 
   private deliverLatest(): void {
