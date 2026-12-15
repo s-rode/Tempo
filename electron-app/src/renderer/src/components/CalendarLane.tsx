@@ -3,18 +3,21 @@ import {
   type FormEvent,
   type KeyboardEvent,
   type PointerEvent,
+  type ReactElement,
   useMemo,
   useRef,
   useState
 } from 'react'
-import { Pencil, Trash2 } from 'lucide-react'
+import { Check, Pencil, Target, Trash2 } from 'lucide-react'
 import type { CalendarEvent } from 'shared/calendar'
 import type { TimeEntry } from 'shared'
 import { formatDuration } from '../lib/activityByCategoryWidgetHelpers'
 import { packCalendarEvents } from '../lib/calendarComparison'
 import { snapToStep, ENTRY_STEP_MS, MIN_ENTRY_MS, entryDraftFromDrag } from '../lib/timeEntries'
 import { cn } from '../lib/utils'
+import '../styles/planner.css'
 import { AnchoredMenu, useMenuAnchor } from './planner/AnchoredMenu'
+import { GoalMark } from './planner/GoalBits'
 import { SettingsSegmented } from './settings/SettingsLayout'
 import { Button } from './ui/button'
 import {
@@ -30,10 +33,27 @@ import { Popover, PopoverAnchor, PopoverContent } from './ui/popover'
 
 type Count = 'work' | 'distraction'
 
+/** A long-term goal from the planner that time can count toward. */
+export interface LaneGoal {
+  id: string
+  title: string
+  color: string
+  icon: string
+}
+
 export interface CalendarLaneActions {
-  classify: (event: CalendarEvent, productive: boolean | null) => void
-  create: (draft: { title: string; startMs: number; endMs: number; productive: boolean }) => void
-  update: (entry: TimeEntry, changes: { title?: string; productive?: boolean }) => void
+  classify: (event: CalendarEvent, productive: boolean | null, goalId?: string | null) => void
+  create: (draft: {
+    title: string
+    startMs: number
+    endMs: number
+    productive: boolean
+    goalId: string | null
+  }) => void
+  update: (
+    entry: TimeEntry,
+    changes: { title?: string; productive?: boolean; goalId?: string | null }
+  ) => void
   remove: (entry: TimeEntry) => void
 }
 
@@ -46,6 +66,8 @@ interface CalendarLaneProps {
   limitMs: number
   events: CalendarEvent[]
   entries: TimeEntry[]
+  /** Open long-term goals; empty when the planner is off. */
+  goals: LaneGoal[]
   calendarColor: (calendarId: string) => string
   actions: CalendarLaneActions
 }
@@ -54,31 +76,90 @@ const timeLabel = (ms: number) =>
   new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })
 
 const DRAWN_CALENDAR = '__tempo_entry__'
+const DRAFT_KEY = '__draft__'
 
-type Editing = {
-  /** The entry being renamed, or null for a new one. */
-  entry: TimeEntry | null
-  startMs: number
-  endMs: number
+/** What a popover beside the column is open for, keyed by the item it points at. */
+type Prompt =
+  | { kind: 'edit'; key: string; entry: TimeEntry | null; startMs: number; endMs: number }
+  | { kind: 'goal'; key: string; event: CalendarEvent | null; entry: TimeEntry | null }
+
+/**
+ * Asks which long-term goal the time went toward, as a short list: arrows
+ * move, Return picks, Esc leaves everything as it was.
+ */
+function GoalList({
+  goals,
+  current,
+  onPick,
+  autoFocus = false
+}: {
+  goals: LaneGoal[]
+  current: string | null
+  onPick: (goalId: string | null) => void
+  autoFocus?: boolean
+}): ReactElement {
+  const options: (LaneGoal | null)[] = [...goals, null]
+  const buttons = useRef<(HTMLButtonElement | null)[]>([])
+  const move = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    if (!['ArrowDown', 'ArrowUp', 'ArrowRight', 'ArrowLeft'].includes(event.key)) return
+    event.preventDefault()
+    const delta = event.key === 'ArrowDown' || event.key === 'ArrowRight' ? 1 : -1
+    buttons.current[(index + delta + options.length) % options.length]?.focus()
+  }
+  // The chosen goal, or the first goal, so the question is put rather than skipped.
+  const focusIndex = Math.max(
+    0,
+    current ? options.findIndex((option) => option?.id === current) : 0
+  )
+  return (
+    <div className="tempo-goal-list" role="radiogroup" aria-label="Counts toward">
+      {options.map((option, index) => {
+        const checked = (option?.id ?? null) === current
+        return (
+          <button
+            key={option?.id || 'none'}
+            ref={(node) => {
+              buttons.current[index] = node
+            }}
+            type="button"
+            role="radio"
+            aria-checked={checked}
+            autoFocus={autoFocus && index === focusIndex}
+            tabIndex={index === focusIndex ? 0 : -1}
+            className={cn('tempo-goal-option', !option && 'is-none')}
+            onClick={() => onPick(option?.id ?? null)}
+            onKeyDown={(event) => move(event, index)}
+          >
+            <GoalMark goal={option} size={8} />
+            <span>{option ? option.title : 'No goal'}</span>
+            {checked && <Check size={13} aria-hidden="true" />}
+          </button>
+        )
+      })}
+    </div>
+  )
 }
 
-/** The form that names a drawn entry and says how it counts. */
+/** The form that names a drawn entry, says how it counts and toward which goal. */
 function EntryEditor({
-  editing,
+  prompt,
+  goals,
   onSave,
   onCancel
 }: {
-  editing: Editing
-  onSave: (title: string, productive: boolean) => void
+  prompt: Extract<Prompt, { kind: 'edit' }>
+  goals: LaneGoal[]
+  onSave: (title: string, productive: boolean, goalId: string | null) => void
   onCancel: () => void
 }) {
-  const [title, setTitle] = useState(editing.entry?.title ?? '')
+  const [title, setTitle] = useState(prompt.entry?.title ?? '')
   const [count, setCount] = useState<Count>(
-    editing.entry && !editing.entry.productive ? 'distraction' : 'work'
+    prompt.entry && !prompt.entry.productive ? 'distraction' : 'work'
   )
+  const [goalId, setGoalId] = useState<string | null>(prompt.entry?.goalId ?? null)
   const submit = (event: FormEvent) => {
     event.preventDefault()
-    if (title.trim()) onSave(title.trim(), count === 'work')
+    if (title.trim()) onSave(title.trim(), count === 'work', count === 'work' ? goalId : null)
   }
   return (
     <form className="tempo-entry-editor" onSubmit={submit}>
@@ -92,8 +173,8 @@ function EntryEditor({
         className="h-8"
       />
       <p className="tempo-entry-editor-range">
-        {timeLabel(editing.startMs)}–{timeLabel(editing.endMs)} ·{' '}
-        {formatDuration(editing.endMs - editing.startMs)}
+        {timeLabel(prompt.startMs)}–{timeLabel(prompt.endMs)} ·{' '}
+        {formatDuration(prompt.endMs - prompt.startMs)}
       </p>
       <SettingsSegmented
         aria-label="Counts as"
@@ -105,12 +186,18 @@ function EntryEditor({
         ]}
         className="tempo-entry-editor-count"
       />
+      {count === 'work' && goals.length > 0 && (
+        <div>
+          <p className="tempo-goal-list-heading">Counts toward</p>
+          <GoalList goals={goals} current={goalId} onPick={setGoalId} />
+        </div>
+      )}
       <div className="tempo-entry-editor-actions">
         <Button type="button" variant="ghost" size="xs" onClick={onCancel}>
           Cancel
         </Button>
         <Button type="submit" size="xs" disabled={!title.trim()}>
-          {editing.entry ? 'Save' : 'Add'}
+          {prompt.entry ? 'Save' : 'Add'}
         </Button>
       </div>
     </form>
@@ -119,8 +206,9 @@ function EntryEditor({
 
 /**
  * The calendar column beside the Timeline. Right-click a calendar event to
- * count it as work or distraction; drag across empty past time to add an
- * entry of your own. Entries stay in Tempo and never reach the real calendar.
+ * count it as work (toward one of the long-term goals) or as distraction;
+ * drag across empty past time to add an entry of your own. Entries stay in
+ * Tempo and never reach the real calendar.
  */
 export function CalendarLane({
   startMs,
@@ -129,18 +217,20 @@ export function CalendarLane({
   limitMs,
   events,
   entries,
+  goals,
   calendarColor,
   actions
 }: CalendarLaneProps) {
   const laneRef = useRef<HTMLDivElement>(null)
   const drag = useRef<{ anchorMs: number; pointerId: number } | null>(null)
   const [draft, setDraft] = useState<{ startMs: number; endMs: number } | null>(null)
-  const [editing, setEditing] = useState<Editing | null>(null)
+  const [prompt, setPrompt] = useState<Prompt | null>(null)
   const [menuTarget, setMenuTarget] = useState<
     { kind: 'event'; event: CalendarEvent } | { kind: 'entry'; entry: TimeEntry } | null
   >(null)
   const menu = useMenuAnchor()
   const returnFocus = useRef<HTMLElement | null>(null)
+  const goalById = useMemo(() => new Map(goals.map((goal) => [goal.id, goal])), [goals])
 
   const y = (ms: number) => ((ms - startMs) / 60_000) * pxPerMinute
   const msAt = (clientY: number) => {
@@ -179,7 +269,7 @@ export function CalendarLane({
     event.preventDefault()
     event.currentTarget.setPointerCapture(event.pointerId)
     drag.current = { anchorMs, pointerId: event.pointerId }
-    setEditing(null)
+    setPrompt(null)
     setDraft({ startMs: anchorMs, endMs: Math.min(limitMs, anchorMs + ENTRY_STEP_MS) })
   }
   const moveDrag = (event: PointerEvent<HTMLDivElement>) => {
@@ -195,12 +285,31 @@ export function CalendarLane({
       return
     }
     setDraft(next)
-    setEditing({ entry: null, ...next })
+    setPrompt({ kind: 'edit', key: DRAFT_KEY, entry: null, ...next })
   }
 
-  const closeEditor = () => {
-    setEditing(null)
+  const closePrompt = () => {
+    setPrompt(null)
     setDraft(null)
+  }
+  const editEntry = (entry: TimeEntry) =>
+    setPrompt({
+      kind: 'edit',
+      key: `entry:${entry.id}`,
+      entry,
+      startMs: entry.startMs,
+      endMs: entry.endMs
+    })
+  // Counting as work asks for the goal first; without goals it counts at once.
+  const countAsWork = (event: CalendarEvent | null, entry: TimeEntry | null) => {
+    if (!goals.length) {
+      if (event) actions.classify(event, true, null)
+      else if (entry) actions.update(entry, { productive: true })
+      return
+    }
+    const key = event ? event.id : `entry:${entry!.id}`
+    // After the menu has closed, so the popover can take focus.
+    window.setTimeout(() => setPrompt({ kind: 'goal', key, event, entry }), 0)
   }
 
   const openMenu = (
@@ -231,7 +340,7 @@ export function CalendarLane({
     if (target.kind !== 'entry') return
     if (event.key === 'Enter') {
       event.preventDefault()
-      setEditing({ entry: target.entry, startMs: target.entry.startMs, endMs: target.entry.endMs })
+      editEntry(target.entry)
     } else if (event.key === 'Backspace' || event.key === 'Delete') {
       event.preventDefault()
       actions.remove(target.entry)
@@ -246,6 +355,58 @@ export function CalendarLane({
         ? (byCalendarEvent.get(menuEvent.id) ?? null)
         : null
   const menuCount: Count | '' = menuEntry ? (menuEntry.productive ? 'work' : 'distraction') : ''
+
+  const promptContent = (current: Prompt) =>
+    current.kind === 'edit' ? (
+      <EntryEditor
+        prompt={current}
+        goals={goals}
+        onCancel={closePrompt}
+        onSave={(title, productive, goalId) => {
+          if (current.entry) actions.update(current.entry, { title, productive, goalId })
+          else
+            actions.create({
+              title,
+              productive,
+              goalId,
+              startMs: current.startMs,
+              endMs: current.endMs
+            })
+          closePrompt()
+        }}
+      />
+    ) : (
+      <div className="tempo-goal-prompt">
+        <p className="tempo-goal-list-heading">
+          <span>{current.event?.title || current.entry?.title}</span> counts toward
+        </p>
+        <GoalList
+          autoFocus
+          goals={goals}
+          current={
+            current.entry?.goalId ??
+            (current.event ? (byCalendarEvent.get(current.event.id)?.goalId ?? null) : null)
+          }
+          onPick={(goalId) => {
+            if (current.event) actions.classify(current.event, true, goalId)
+            else if (current.entry) actions.update(current.entry, { productive: true, goalId })
+            closePrompt()
+          }}
+        />
+      </div>
+    )
+
+  const withPrompt = (key: string, element: ReactElement) =>
+    prompt?.key === key ? (
+      <Popover key={key} open onOpenChange={(open) => !open && closePrompt()}>
+        <PopoverAnchor asChild>{element}</PopoverAnchor>
+        <PopoverContent side="left" align="start" collisionPadding={12} className="w-64 p-0">
+          {promptContent(prompt)}
+        </PopoverContent>
+      </Popover>
+    ) : (
+      element
+    )
 
   return (
     <div
@@ -262,20 +423,25 @@ export function CalendarLane({
       }}
     >
       {packed.map(({ event, lane }) => {
-        const entry =
-          event.calendarId === DRAWN_CALENDAR
-            ? drawnById.get(event.id.slice('entry:'.length))!
-            : byCalendarEvent.get(event.id)
         const isDrawn = event.calendarId === DRAWN_CALENDAR
+        const entry = isDrawn
+          ? drawnById.get(event.id.slice('entry:'.length))
+          : byCalendarEvent.get(event.id)
         const state = entry ? (entry.productive ? 'focused' : 'distracted') : null
+        const goal = entry?.goalId ? goalById.get(entry.goalId) : undefined
         const top = y(Math.max(event.startMs, startMs))
         const height = Math.max(12, y(Math.min(event.endMs, endMs)) - top - 2)
         const target = isDrawn
           ? ({ kind: 'entry', entry: entry! } as const)
           : ({ kind: 'event', event } as const)
         const countLabel =
-          state === 'focused' ? 'counted as work' : state ? 'counted as distraction' : ''
-        const body = (
+          state === 'focused'
+            ? `counted as work${goal ? ` toward ${goal.title}` : ''}`
+            : state
+              ? 'counted as distraction'
+              : ''
+        return withPrompt(
+          event.id,
           <div
             key={event.id}
             tabIndex={0}
@@ -299,9 +465,7 @@ export function CalendarLane({
             title={`${event.title}, ${timeLabel(event.startMs)}–${timeLabel(event.endMs)}${event.location ? `, ${event.location}` : ''}${countLabel ? `, ${countLabel}` : ''}`}
             aria-label={`${event.title}, ${timeLabel(event.startMs)} to ${timeLabel(event.endMs)}${countLabel ? `, ${countLabel}` : ''}`}
             onContextMenu={(pointer) => openMenu(target, pointer, pointer.currentTarget)}
-            onDoubleClick={() =>
-              isDrawn && entry && setEditing({ entry, startMs: entry.startMs, endMs: entry.endMs })
-            }
+            onDoubleClick={() => isDrawn && entry && editEntry(entry)}
             onKeyDown={(key) => itemKeyDown(key, target)}
           >
             <span>
@@ -313,67 +477,38 @@ export function CalendarLane({
                 {timeLabel(event.startMs)}–{timeLabel(event.endMs)}
               </time>
             )}
+            {goal && height >= 44 && (
+              <span className="tempo-cal-event-goal">
+                <GoalMark goal={goal} size={6} />
+                {goal.title}
+              </span>
+            )}
           </div>
         )
-        if (!isDrawn || editing?.entry?.id !== entry?.id) return body
-        return (
-          <Popover key={event.id} open onOpenChange={(open) => !open && closeEditor()}>
-            <PopoverAnchor asChild>{body}</PopoverAnchor>
-            <PopoverContent side="left" align="start" collisionPadding={12} className="w-64 p-0">
-              <EntryEditor
-                editing={editing!}
-                onCancel={closeEditor}
-                onSave={(title, productive) => {
-                  actions.update(entry!, { title, productive })
-                  closeEditor()
-                }}
-              />
-            </PopoverContent>
-          </Popover>
-        )
       })}
-      {draft && (
-        <Popover
-          open={Boolean(editing && !editing.entry)}
-          onOpenChange={(open) => !open && closeEditor()}
-        >
-          <PopoverAnchor asChild>
-            <div
-              className="tempo-cal-draft"
-              style={{
-                top: y(draft.startMs),
-                height: Math.max(6, y(draft.endMs) - y(draft.startMs) - 2)
-              }}
-              aria-hidden="true"
-            >
-              <span>
-                {timeLabel(draft.startMs)}–{timeLabel(draft.endMs)}
-              </span>
-            </div>
-          </PopoverAnchor>
-          {editing && !editing.entry && (
-            <PopoverContent side="left" align="start" collisionPadding={12} className="w-64 p-0">
-              <EntryEditor
-                editing={editing}
-                onCancel={closeEditor}
-                onSave={(title, productive) => {
-                  actions.create({
-                    title,
-                    productive,
-                    startMs: editing.startMs,
-                    endMs: editing.endMs
-                  })
-                  closeEditor()
-                }}
-              />
-            </PopoverContent>
-          )}
-        </Popover>
-      )}
+      {draft &&
+        withPrompt(
+          DRAFT_KEY,
+          <div
+            key={DRAFT_KEY}
+            className="tempo-cal-draft"
+            style={{
+              top: y(draft.startMs),
+              height: Math.max(6, y(draft.endMs) - y(draft.startMs) - 2)
+            }}
+            aria-hidden="true"
+          >
+            <span>
+              {timeLabel(draft.startMs)}–{timeLabel(draft.endMs)}
+            </span>
+          </div>
+        )}
       <AnchoredMenu
         anchor={menu.anchor}
         onClose={menu.close}
-        onClosed={() => returnFocus.current?.focus()}
+        onClosed={() => {
+          if (!prompt) returnFocus.current?.focus()
+        }}
         className="min-w-[210px]"
       >
         {menuEvent && menuEvent.startMs >= limitMs ? (
@@ -384,15 +519,28 @@ export function CalendarLane({
           <DropdownMenuRadioGroup
             value={menuCount}
             onValueChange={(value) => {
-              const productive = value === 'work' ? true : value === 'distraction' ? false : null
-              if (menuEvent) actions.classify(menuEvent, productive)
-              else if (menuEntry && productive !== null) actions.update(menuEntry, { productive })
+              if (value === 'work') countAsWork(menuEvent, menuEvent ? null : menuEntry)
+              else if (value === 'distraction') {
+                if (menuEvent) actions.classify(menuEvent, false)
+                else if (menuEntry) actions.update(menuEntry, { productive: false })
+              } else if (menuEvent) actions.classify(menuEvent, null)
             }}
           >
             {menuEvent && <DropdownMenuRadioItem value="">Not Counted</DropdownMenuRadioItem>}
-            <DropdownMenuRadioItem value="work">Count as Work</DropdownMenuRadioItem>
+            <DropdownMenuRadioItem value="work">
+              Count as Work{goals.length ? '…' : ''}
+            </DropdownMenuRadioItem>
             <DropdownMenuRadioItem value="distraction">Count as Distraction</DropdownMenuRadioItem>
           </DropdownMenuRadioGroup>
+        )}
+        {menuEntry?.productive && goals.length > 0 && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={() => countAsWork(menuEvent, menuEvent ? null : menuEntry)}>
+              <Target size={14} />
+              Change Goal…
+            </DropdownMenuItem>
+          </>
         )}
         {menuTarget?.kind === 'entry' && (
           <>
@@ -400,10 +548,7 @@ export function CalendarLane({
             <DropdownMenuItem
               onSelect={() => {
                 const entry = menuTarget.entry
-                window.setTimeout(
-                  () => setEditing({ entry, startMs: entry.startMs, endMs: entry.endMs }),
-                  0
-                )
+                window.setTimeout(() => editEntry(entry), 0)
               }}
             >
               <Pencil size={14} />

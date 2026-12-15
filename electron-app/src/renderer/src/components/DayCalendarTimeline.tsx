@@ -67,10 +67,12 @@ const useWindowHeight = () => {
 
 function BlockDetails({
   block,
+  kindLabel,
   selectedSessionId,
   onSelectSession
 }: {
   block: DayCalendarBlock
+  kindLabel: string
   selectedSessionId: string | null
   onSelectSession: (session: ActivitySessionBlock) => void
 }) {
@@ -80,7 +82,7 @@ function BlockDetails({
     <div className="tempo-cal-details">
       <div className="tempo-cal-details-kind">
         {block.kind === 'entry' ? (
-          <span>Added in hindsight</span>
+          <span>{kindLabel}</span>
         ) : block.kind === 'focus' ? (
           <>
             <span className="is-focus">
@@ -200,7 +202,14 @@ export default function DayCalendarTimeline({
     gruvboxCategoryColor(calendar?.calendars.find((item) => item.id === calendarId)?.color)
   const allDayEvents = calendarEvents.filter((event) => event.allDay)
   const timedEvents = calendarEvents.filter((event) => !event.allDay && event.endMs > event.startMs)
-  const { entries, actions } = useTimeEntries(day.startDateMs, day.endDateMs)
+  const { entries, goals, actions } = useTimeEntries(day.startDateMs, day.endDateMs)
+  // An entry's block says where it came from and which goal it went toward.
+  const entryLabel = (timeEntryId?: string) => {
+    const entry = entries.find((item) => item.id === timeEntryId)
+    const goal = entry?.goalId ? goals.find((item) => item.id === entry.goalId) : undefined
+    const origin = entry?.calendarEventId ? 'Calendar event' : 'Added in hindsight'
+    return goal ? `${origin} · ${goal.title}` : origin
+  }
   // Only time that has passed can be counted or drawn.
   const limitMs = nowMs ?? Math.min(day.endDateMs, Date.now())
 
@@ -327,7 +336,7 @@ export default function DayCalendarTimeline({
           const open = openBlockId === block.id
           const kindLabel =
             block.kind === 'entry'
-              ? 'Added in hindsight'
+              ? entryLabel(block.timeEntryId)
               : block.kind === 'free'
                 ? 'No focus session'
                 : block.focus?.kind === 'pomodoro'
@@ -416,6 +425,7 @@ export default function DayCalendarTimeline({
               >
                 <BlockDetails
                   block={block}
+                  kindLabel={kindLabel}
                   selectedSessionId={selectedSessionId}
                   onSelectSession={onSelectSession}
                 />
@@ -450,6 +460,7 @@ export default function DayCalendarTimeline({
           limitMs={limitMs}
           events={timedEvents}
           entries={entries}
+          goals={goals}
           calendarColor={calendarColor}
           actions={actions}
         />

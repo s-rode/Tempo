@@ -1372,3 +1372,68 @@
   margin-left: auto;
   font-variant-numeric: tabular-nums;
 }
+
+/* "Counts toward": the long-term goal a time entry went toward. */
+.tempo-goal-prompt {
+  padding: 10px 6px 6px;
+}
+.tempo-goal-list-heading {
+  margin: 0 0 4px;
+  padding: 0 6px;
+  color: hsl(var(--muted-foreground));
+  font-size: 11px;
+}
+.tempo-goal-list-heading > span {
+  color: hsl(var(--foreground));
+  font-weight: 600;
+}
+.tempo-goal-list {
+  display: grid;
+  gap: 1px;
+}
+.tempo-goal-option {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  border-radius: 5px;
+  padding: 4px 8px;
+  color: hsl(var(--foreground));
+  font-size: 12.5px;
+  text-align: left;
+}
+.tempo-goal-option > span:nth-child(2) {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tempo-goal-option.is-none {
+  color: hsl(var(--muted-foreground));
+}
+.tempo-goal-option:hover {
+  background: hsl(var(--foreground) / 0.06);
+}
+.tempo-goal-option:focus-visible {
+  outline: none;
+  background: var(--tempo-system-accent);
+  color: white;
+}
+.tempo-goal-option:focus-visible .planner-goal-mark {
+  box-shadow: 0 0 0 1px white;
+}
+.tempo-entry-editor .tempo-goal-list-heading {
+  padding: 0;
+}
+.tempo-entry-editor .tempo-goal-option {
+  padding: 3px 6px;
+  font-size: 12px;
+}
+.tempo-cal-event-goal {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow: hidden;
+  color: hsl(var(--muted-foreground));
+  white-space: nowrap;
+}
