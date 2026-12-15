@@ -29,6 +29,7 @@ import { analyticsRouter } from './routers/analytics';
 import { goalsRouter } from './routers/goals';
 import { remindersRouter } from './routers/reminders';
 import { plannerRouter } from './routers/planner';
+import { timeEntriesRouter } from './routers/timeEntries';
 import { applyReminderSync, getReminderStatus, reminderSyncSchema } from './services/reminders';
 
 // Create app router
@@ -42,6 +43,7 @@ export const appRouter = router({
   goals: goalsRouter,
   reminders: remindersRouter,
   planner: plannerRouter,
+  timeEntries: timeEntriesRouter,
 });
 
 export type AppRouter = typeof appRouter;
