@@ -317,12 +317,22 @@ export const displaySegments = (block: DayCalendarBlock, minMs: number): DayCale
 export const trackedMs = (block: DayCalendarBlock) =>
   block.focusedMs + block.distractedMs + block.uncertainMs
 
-/** Splits a session's pieces wherever nothing was tracked for longer than SESSION_BREAK_MS. */
-const splitAtBreaks = (pieces: Piece[]): Piece[][] => {
+/**
+ * Splits a session's pieces wherever nothing was tracked for longer than
+ * SESSION_BREAK_MS, and around time entries, which are drawn on their own.
+ */
+const splitAtBreaks = (
+  pieces: Piece[],
+  entries: { startMs: number; endMs: number }[] = []
+): Piece[][] => {
   const parts: Piece[][] = []
   let lastEnd = -Infinity
   for (const piece of [...pieces].sort((left, right) => left.startMs - right.startMs)) {
-    if (!parts.length || piece.startMs - lastEnd > SESSION_BREAK_MS) parts.push([piece])
+    const entryBetween = entries.some(
+      (entry) => entry.startMs >= lastEnd - 1000 && entry.startMs < piece.startMs + 1000
+    )
+    if (!parts.length || entryBetween || piece.startMs - lastEnd > SESSION_BREAK_MS)
+      parts.push([piece])
     else parts[parts.length - 1].push(piece)
     lastEnd = Math.max(lastEnd, piece.endMs)
   }
@@ -378,18 +388,18 @@ export const buildDayCalendarBlocks = (
   const entryGroups = new Map<string, Piece[]>()
   let entryBetween = false
   for (const piece of pieces) {
-    const middle = (piece.startMs + piece.endMs) / 2
-    const index = intervals.findIndex((item) => item.startMs <= middle && middle < item.endMs)
-    if (index >= 0) {
-      focusPieces[index].push(piece)
-      continue
-    }
-    // Time added in hindsight is a block of its own, never folded into the
-    // tracked time around it.
+    // Time added in hindsight is a block of its own, never folded into a
+    // focus session or the tracked time around it.
     const entryId = timeEntryIdOf(piece.session)
     if (entryId) {
       entryGroups.set(entryId, [...(entryGroups.get(entryId) || []), piece])
       entryBetween = true
+      continue
+    }
+    const middle = (piece.startMs + piece.endMs) / 2
+    const index = intervals.findIndex((item) => item.startMs <= middle && middle < item.endMs)
+    if (index >= 0) {
+      focusPieces[index].push(piece)
       continue
     }
     const group = freeGroups[freeGroups.length - 1]
@@ -428,8 +438,12 @@ export const buildDayCalendarBlocks = (
   // A session block spans the activity tracked while it ran. A run that was
   // left open (or began on another day) therefore never paints hours of
   // empty session, and a session with nothing tracked is not drawn.
+  const entryRanges = [...entryGroups.values()].map((group) => ({
+    startMs: Math.min(...group.map((piece) => piece.startMs)),
+    endMs: Math.max(...group.map((piece) => piece.endMs))
+  }))
   const focusBlocks = intervals.flatMap((interval, index) =>
-    splitAtBreaks(focusPieces[index]).map((part, partIndex) => ({
+    splitAtBreaks(focusPieces[index], entryRanges).map((part, partIndex) => ({
       ...makeBlock(
         'focus',
         part,

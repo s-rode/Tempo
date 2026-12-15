@@ -364,13 +364,17 @@ describe('time added in hindsight', () => {
     expect(blocks.map((item) => item.title)).toEqual(['Reading', 'Sketching'])
   })
 
-  test('an entry inside a focus session counts within that session', () => {
+  test('an entry inside a focus session is drawn on its own and splits the session', () => {
     const sessions = buildActivitySessions(
       [block('Docs', 0, 20, true), entry('Phone call', 20, 10, false), block('Docs', 30, 20, true)],
       { foldBrief: false }
     )
     const blocks = buildDayCalendarBlocks(sessions, [run('run-1', 'Write report', 0, 50)], at(200))
-    expect(blocks.map((item) => item.kind)).toEqual(['focus'])
-    expect(blocks[0].distractedMs).toBe(10 * 60_000)
+    expect(blocks.map((item) => [item.kind, item.title, item.startMs, item.endMs])).toEqual([
+      ['focus', 'Write report', at(0), at(20)],
+      ['entry', 'Phone call', at(20), at(30)],
+      ['focus', 'Write report', at(30), at(50)]
+    ])
+    expect(blocks[1].distractedMs).toBe(10 * 60_000)
   })
 })
