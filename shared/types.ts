@@ -276,6 +276,8 @@ export interface TimeEntry {
   startMs: number;
   endMs: number;
   productive: boolean;
+  /** The planner goal this time went toward, when it counts as work. */
+  goalId: string | null;
   /** The calendar event this entry classifies, or null for a drawn entry. */
   calendarEventId: string | null;
   calendarId: string | null;

@@ -10,6 +10,7 @@ import { verifyToken } from './auth';
 const DAY_MS = 24 * 60 * 60 * 1000;
 const time = z.number().finite().positive().max(8.64e15);
 const title = z.string().trim().min(1).max(200);
+const goalId = z.string().max(100).nullable();
 const id = z.string().refine((value) => mongoose.Types.ObjectId.isValid(value), 'Invalid entry');
 
 /** Entries are for time that has passed: they may start now at the latest. */
@@ -31,7 +32,7 @@ export const timeEntriesRouter = router({
 
   /** Draws a new entry. Whatever reaches into the future is cut at now. */
   create: publicProcedure
-    .input(z.object({ token: z.string(), title, startMs: time, endMs: time, productive: z.boolean() }))
+    .input(z.object({ token: z.string(), title, startMs: time, endMs: time, productive: z.boolean(), goalId: goalId.optional() }))
     .mutation(async ({ input }) => {
       const userId = verifyToken(input.token).userId;
       const endMs = Math.min(input.endMs, Date.now());
@@ -42,6 +43,7 @@ export const timeEntriesRouter = router({
         startMs: input.startMs,
         endMs,
         productive: input.productive,
+        goalId: input.productive ? (input.goalId ?? null) : null,
         calendarEventId: null,
         calendarId: null,
       });
@@ -60,6 +62,7 @@ export const timeEntriesRouter = router({
         startMs: time,
         endMs: time,
         productive: z.boolean(),
+        goalId: goalId.optional(),
       })
     )
     .mutation(async ({ input }) => {
@@ -73,6 +76,7 @@ export const timeEntriesRouter = router({
             startMs: input.startMs,
             endMs: input.endMs,
             productive: input.productive,
+            goalId: input.productive ? (input.goalId ?? null) : null,
             calendarId: input.calendarId,
           },
           $setOnInsert: { userId, calendarEventId: input.calendarEventId },
@@ -90,6 +94,7 @@ export const timeEntriesRouter = router({
         id,
         title: title.optional(),
         productive: z.boolean().optional(),
+        goalId: goalId.optional(),
         startMs: time.optional(),
         endMs: time.optional(),
       })
@@ -100,6 +105,8 @@ export const timeEntriesRouter = router({
       if (!entry) throw missing();
       if (input.title !== undefined) entry.title = input.title;
       if (input.productive !== undefined) entry.productive = input.productive;
+      if (input.goalId !== undefined) entry.goalId = input.goalId;
+      if (!entry.productive) entry.goalId = null;
       if (input.startMs !== undefined || input.endMs !== undefined) {
         const startMs = input.startMs ?? entry.startMs;
         const endMs = entry.calendarEventId ? (input.endMs ?? entry.endMs) : Math.min(input.endMs ?? entry.endMs, Date.now());

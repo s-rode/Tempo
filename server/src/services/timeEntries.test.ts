@@ -13,6 +13,7 @@ const entry = (overrides: Partial<TimeEntry> = {}): TimeEntry => ({
   startMs: at(30),
   endMs: at(90),
   productive: true,
+  goalId: null,
   calendarEventId: 'cal:1',
   calendarId: 'cal',
   ...overrides,

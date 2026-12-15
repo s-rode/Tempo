@@ -6,6 +6,7 @@ export interface ITimeEntry extends Document {
   startMs: number;
   endMs: number;
   productive: boolean;
+  goalId: string | null;
   calendarEventId: string | null;
   calendarId: string | null;
 }
@@ -19,6 +20,7 @@ const timeEntrySchema = new Schema<ITimeEntry>(
     startMs: { type: Number, required: true },
     endMs: { type: Number, required: true },
     productive: { type: Boolean, required: true },
+    goalId: { type: String, default: null, maxlength: 100 },
     calendarEventId: { type: String, default: null, maxlength: 2048 },
     calendarId: { type: String, default: null, maxlength: 2048 },
   },

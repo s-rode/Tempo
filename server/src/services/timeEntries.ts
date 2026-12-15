@@ -15,12 +15,13 @@ type OverlayEvent = {
   ownerName?: string | null;
 };
 
-export const toTimeEntry = (record: Pick<ITimeEntry, 'title' | 'startMs' | 'endMs' | 'productive' | 'calendarEventId' | 'calendarId'> & { _id: unknown }): TimeEntry => ({
+export const toTimeEntry = (record: Pick<ITimeEntry, 'title' | 'startMs' | 'endMs' | 'productive' | 'goalId' | 'calendarEventId' | 'calendarId'> & { _id: unknown }): TimeEntry => ({
   id: String(record._id),
   title: record.title,
   startMs: record.startMs,
   endMs: record.endMs,
   productive: record.productive,
+  goalId: record.productive ? (record.goalId ?? null) : null,
   calendarEventId: record.calendarEventId ?? null,
   calendarId: record.calendarId ?? null,
 });
