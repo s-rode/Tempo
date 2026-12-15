@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { averageComparableDaysByTime, averageMatchingWeekdayByTime, calculatePeriodAnalytics } from '../services/analytics';
 import { analyticsInputsFor } from '../services/analyticsDataCache';
+import { timeEntriesFor } from '../services/timeEntries';
 import type { GoalPlannerInput } from '../services/goalInsights';
 import { calculatePeriodInsights, type InsightRun } from '../services/insights';
 import { plannerEnabled } from '../services/plannerState';
@@ -91,7 +92,7 @@ export const analyticsRouter = router({
       if (input.startDateMs >= input.endDateMs) throw new Error('startDateMs must be before endDateMs');
       if (input.previousStartDateMs >= input.startDateMs) throw new Error('previousStartDateMs must be before startDateMs');
       const userId = verifyToken(input.token).userId;
-      const [{ previous, events, categories }, history, runtime, planner] = await Promise.all([
+      const [{ previous, events, categories }, history, runtime, planner, timeEntries] = await Promise.all([
         analyticsInputsFor(userId, input.previousStartDateMs, input.endDateMs),
         // From the previous period on, so goals can be compared with last time.
         FocusRunHistoryModel.find({ userId, 'run.startedAtMs': { $gte: input.previousStartDateMs, $lt: input.endDateMs } })
@@ -99,6 +100,7 @@ export const analyticsRouter = router({
           .lean(),
         FocusRuntimeModel.findOne({ userId }).select('run').lean(),
         goalPlannerInputFor(userId),
+        timeEntriesFor(userId, input.previousStartDateMs, input.endDateMs),
       ]);
       const runs = history.map((entry) => ({ run: entry.run, endedAtMs: entry.endedAtMs, outcome: entry.outcome })) as unknown as InsightRun[];
       const activeRun = (runtime as { run?: InsightRun['run'] & { state?: string } } | null)?.run;
@@ -113,6 +115,7 @@ export const analyticsRouter = router({
         endDateMs: input.endDateMs,
         previousStartDateMs: input.previousStartDateMs,
         planner,
+        timeEntries,
       });
     })
 });

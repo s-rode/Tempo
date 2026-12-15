@@ -1286,6 +1286,74 @@
 .tempo-cal-event > time {
   color: hsl(var(--muted-foreground));
 }
+/* Time added in hindsight: counted calendar events carry a state dot, drawn
+   entries take the state's colour, and the future is out of reach. */
+.tempo-cal-event {
+  cursor: default;
+  outline: none;
+}
+.tempo-cal-event:focus-visible {
+  z-index: 2;
+  box-shadow:
+    inset 2px 0 0 var(--calendar-color),
+    0 0 0 2px var(--tempo-system-accent);
+}
+.tempo-cal-event > span .tempo-day-dot {
+  margin-right: 4px;
+  vertical-align: 1px;
+}
+.tempo-cal-event.is-counted {
+  box-shadow:
+    inset 2px 0 0 var(--calendar-color),
+    inset 0 0 0 1px color-mix(in srgb, var(--calendar-color) 35%, transparent);
+}
+.tempo-cal-event.is-entry {
+  background: color-mix(in srgb, var(--calendar-color) 18%, transparent);
+}
+.tempo-cal-event.is-entry > span .tempo-day-dot {
+  display: none;
+}
+.tempo-cal-event.is-upcoming {
+  opacity: 0.75;
+}
+.tempo-cal-draft {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 3;
+  overflow: hidden;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--tempo-system-accent) 18%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tempo-system-accent) 55%, transparent);
+  padding: 2px 6px;
+  color: hsl(var(--foreground));
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.tempo-entry-editor {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+}
+.tempo-entry-editor-range {
+  color: hsl(var(--muted-foreground));
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.tempo-entry-editor-count {
+  justify-self: start;
+}
+.tempo-entry-editor-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.tempo-cal-empty-hint {
+  margin-top: 6px;
+  color: hsl(var(--muted-foreground));
+  font-size: 11.5px;
+}
 .tempo-cal-allday {
   display: flex;
   flex-wrap: wrap;
@@ -1303,4 +1371,83 @@
 .tempo-cal-details-heading > span:last-child {
   margin-left: auto;
   font-variant-numeric: tabular-nums;
+}
+
+/* "Counts toward": the long-term goal a time entry went toward. */
+.tempo-goal-prompt {
+  padding: 10px 6px 6px;
+}
+.tempo-goal-list-heading {
+  margin: 0 0 4px;
+  padding: 0 6px;
+  color: hsl(var(--muted-foreground));
+  font-size: 11px;
+}
+.tempo-goal-list-heading > span {
+  color: hsl(var(--foreground));
+  font-weight: 600;
+}
+.tempo-goal-list {
+  display: grid;
+  gap: 1px;
+}
+.tempo-goal-option {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  border-radius: 5px;
+  padding: 4px 8px;
+  color: hsl(var(--foreground));
+  font-size: 12.5px;
+  text-align: left;
+}
+.tempo-goal-option > span:nth-child(2) {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tempo-goal-option.is-none {
+  color: hsl(var(--muted-foreground));
+}
+.tempo-goal-option:hover {
+  background: hsl(var(--foreground) / 0.06);
+}
+.tempo-goal-option:focus-visible {
+  outline: none;
+  background: var(--tempo-system-accent);
+  color: white;
+}
+.tempo-goal-option:focus-visible .planner-goal-mark {
+  box-shadow: 0 0 0 1px white;
+}
+.tempo-entry-editor .tempo-goal-list-heading {
+  padding: 0;
+}
+.tempo-entry-editor .tempo-goal-option {
+  padding: 3px 6px;
+  font-size: 12px;
+}
+.tempo-cal-event-goal {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow: hidden;
+  color: hsl(var(--muted-foreground));
+  white-space: nowrap;
+}
+
+/* A drag in the Timeline's own column is drawn where the blocks go. */
+.tempo-cal-draft.is-in-grid {
+  left: 58px;
+  right: calc(20% + 10px);
+  padding: 4px 10px;
+  font-size: 11.5px;
+}
+.tempo-cal-entry-actions {
+  display: flex;
+  gap: 6px;
+  border-top: 1px solid var(--day-hairline);
+  padding-top: 8px;
 }

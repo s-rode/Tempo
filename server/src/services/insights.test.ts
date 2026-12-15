@@ -249,6 +249,46 @@ describe('period insights', () => {
     expect(insights.sessions.count).toBe(1);
   });
 
+  test('a time entry inside a session goes to its own goal, not the session goal', () => {
+    const start = monday + 9 * hour;
+    const runs: InsightRun[] = [
+      {
+        run: {
+          id: 'lecture',
+          kind: 'pomodoro',
+          startedAtMs: start,
+          phases: [{ kind: 'work', goal: 'Lecture', startedAtMs: start, completedAtMs: start + 90 * minute, plannedDurationMs: 90 * minute, activeElapsedMs: 90 * minute }],
+          taskTarget: { taskId: 'task-a' },
+        },
+        endedAtMs: start + 90 * minute,
+        outcome: 'completed',
+      },
+    ];
+    const insights = calculatePeriodInsights({
+      events: [work(start), sleep(start + 90 * minute)],
+      categories,
+      runs,
+      startDateMs: monday,
+      endDateMs: monday + 7 * day,
+      previousStartDateMs: previousMonday,
+      nowMs: monday + 7 * day,
+      planner: {
+        goals: [
+          { id: 'study', title: 'Study', color: 'blue', icon: '', completedAtMs: null, weeklyTargetMinutes: null, createdAtMs: null },
+          { id: 'job', title: 'Job search', color: 'green', icon: '', completedAtMs: null, weeklyTargetMinutes: null, createdAtMs: null },
+        ],
+        taskGoals: { 'task-a': 'study' },
+        openTasks: {},
+      },
+      timeEntries: [
+        { id: 'e', title: 'Deloitte call', startMs: start + 60 * minute, endMs: start + 90 * minute, productive: true, goalId: 'job', calendarEventId: 'cal', calendarId: 'c' },
+      ],
+    });
+    const byId = new Map(insights.goals!.goals.map((goal) => [goal.id, goal]));
+    expect(byId.get('study')!.workMs).toBe(60 * minute);
+    expect(byId.get('job')!.workMs).toBe(30 * minute);
+  });
+
   test('leaves goals out while the planner is off', () => {
     const insights = calculatePeriodInsights({ events: [], categories, runs: [], startDateMs: monday, endDateMs: monday + 7 * day, previousStartDateMs: previousMonday, nowMs: monday + 7 * day });
     expect(insights.goals).toBeNull();

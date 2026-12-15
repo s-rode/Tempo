@@ -28,6 +28,7 @@ import {
 import { isReusableFirefoxNavigationSource } from '../services/categorization/navigationCache';
 import { ClassificationStatus } from '../services/categorization/provider';
 import { publicProcedure, router } from '../trpc';
+import { withTimeEntries } from '../services/timeEntries';
 import { verifyToken } from './auth';
 import { resumeAfterSystemCapture, setSystemSuspension } from '../services/focusRuntime';
 import {
@@ -470,9 +471,11 @@ export const activeWindowEventsRouter = router({
           .sort({ timestamp: 1 })
           .lean();
 
-        return events.map(
+        const withIds = events.map(
           (event) => ({ ...event, eventId: String(event._id) }) as ActiveWindowEvent
         );
+        // Time added in hindsight replaces what was tracked in its span.
+        return await withTimeEntries(userId, withIds, startDateMs, endDateMs);
       } catch (error) {
         if (error instanceof TRPCError) throw error;
         console.error('Error fetching events for date range: details withheld to protect activity context.');

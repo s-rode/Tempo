@@ -1,4 +1,4 @@
-import type { ActiveWindowEvent, Category } from '../../../shared/types';
+import type { ActiveWindowEvent, Category, TimeEntry } from '../../../shared/types';
 import { pausedWithin, workWindows, type FocusPause } from '../../../shared/focusPauses';
 import { analyzeGoals, type GoalPhaseWork, type GoalPlannerInput, type GoalsAnalysis } from './goalInsights';
 import { formatHour, formatMinutes, percent } from './insightFormat';
@@ -401,10 +401,24 @@ export const calculatePeriodInsights = (args: {
   previousStartDateMs: number;
   nowMs?: number;
   planner?: GoalPlannerInput | null;
+  /** Time added in hindsight; it replaces the session time in its span. */
+  timeEntries?: TimeEntry[];
 }): PeriodInsights => {
   const nowMs = args.nowMs ?? Date.now();
   const { startDateMs, endDateMs, previousStartDateMs } = args;
   const effectiveEndMs = Math.max(startDateMs, Math.min(endDateMs, nowMs));
+  const entryOverlap = (windows: Array<{ startMs: number; endMs: number }>) => {
+    const result = { totalMs: 0, productiveMs: 0, distractionMs: 0 };
+    for (const item of args.timeEntries || [])
+      for (const window of windows) {
+        const ms = Math.min(item.endMs, window.endMs, effectiveEndMs) - Math.max(item.startMs, window.startMs);
+        if (ms <= 0) continue;
+        result.totalMs += ms;
+        if (item.productive) result.productiveMs += ms;
+        else result.distractionMs += ms;
+      }
+    return result;
+  };
   // Compare like with like: a week in progress is measured against the same
   // elapsed stretch of the previous period, not against a whole one.
   const previousEndMs = Math.min(startDateMs, previousStartDateMs + (effectiveEndMs - startDateMs));
@@ -610,7 +624,15 @@ export const calculatePeriodInsights = (args: {
         }
         focusedMs += phaseFocusedMs;
         distractedMs += phaseDistractedMs;
-        phaseWork.push({ taskId: phaseTaskId(entry, phase), workMs: phaseClockMs(phase, effectiveEndMs), focusedMs: phaseFocusedMs, distractedMs: phaseDistractedMs });
+        // A time entry inside the phase takes its span away from the session's
+        // goal; the entry is credited to its own goal below.
+        const replaced = entryOverlap(workWindows(phaseStart, phaseEnd, phase.pauses));
+        phaseWork.push({
+          taskId: phaseTaskId(entry, phase),
+          workMs: Math.max(0, phaseClockMs(phase, effectiveEndMs) - replaced.totalMs),
+          focusedMs: Math.max(0, phaseFocusedMs - replaced.productiveMs),
+          distractedMs: Math.max(0, phaseDistractedMs - replaced.distractionMs),
+        });
       }
       const goal = (entry.run.taskTarget?.goalSnapshot || work.find((phase) => phase.goal)?.goal || '').trim();
       return {
@@ -666,18 +688,27 @@ export const calculatePeriodInsights = (args: {
       .map((task) => ({ goal: task.goal, sessions: task.sessions, workMs: task.workMs, focusedMs: task.focusedMs, distractedMs: task.distractedMs, focusRate: rate(task.focusedMs, task.distractedMs) })),
   };
 
-  // Long-term goals: the same work phases, credited to the goal of their task.
+  // Long-term goals: the same work phases, credited to the goal of their task,
+  // and time entries credited to the goal they were given.
+  const entryPhases = (fromMs: number, toMs: number): GoalPhaseWork[] =>
+    (args.timeEntries || []).flatMap((item) => {
+      const ms = Math.min(item.endMs, toMs) - Math.max(item.startMs, fromMs);
+      return item.productive && item.goalId && ms > 0
+        ? [{ taskId: null, goalId: item.goalId, workMs: ms, focusedMs: ms, distractedMs: 0 }]
+        : [];
+    });
   const goals = args.planner
     ? analyzeGoals({
         planner: args.planner,
-        phases: sessionRows.flatMap((row) => row.phaseWork),
+        phases: [...sessionRows.flatMap((row) => row.phaseWork), ...entryPhases(startDateMs, effectiveEndMs)],
         previousPhases: args.runs
           .filter((entry) => entry.run.startedAtMs >= previousStartDateMs && entry.run.startedAtMs < previousEndMs)
           .flatMap((entry) =>
             entry.run.phases
               .filter((phase) => phase.kind === 'work' && phase.startedAtMs)
               .map((phase) => ({ taskId: phaseTaskId(entry, phase), workMs: phaseClockMs(phase, previousEndMs), focusedMs: 0, distractedMs: 0 }))
-          ),
+          )
+          .concat(entryPhases(previousStartDateMs, previousEndMs)),
         startDateMs,
         endDateMs,
         effectiveEndMs,

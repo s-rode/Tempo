@@ -157,7 +157,11 @@ describe('day calendar blocks', () => {
 
   test('a long sleep inside a session starts a new block with the same title', () => {
     const result = build(
-      [block('Lecture 9', 0, 40, true), block('Lecture 9', 95, 30, true), block('Reddit', 133, 3, false)],
+      [
+        block('Lecture 9', 0, 40, true),
+        block('Lecture 9', 95, 30, true),
+        block('Reddit', 133, 3, false)
+      ],
       [run('r1', 'Watch Formal Methods Lecture', 0, 140)]
     )
     expect(result.map((item) => [item.title, item.startMs, item.endMs, !!item.continued])).toEqual([
@@ -248,14 +252,18 @@ describe('paused focus sessions', () => {
     ])
     expect(result[1].continued).toBe(true)
     expect(result[1].pauseBefore).toEqual({ startMs: at(20), endMs: at(26) })
-    expect(dayCalendarPauses([paused(run('r2', 'Write', 0, 40), [{ start: 20, end: 26 }])])).toEqual([
-      { startMs: at(20), endMs: at(26), goal: 'Write', ongoing: false }
-    ])
+    expect(
+      dayCalendarPauses([paused(run('r2', 'Write', 0, 40), [{ start: 20, end: 26 }])])
+    ).toEqual([{ startMs: at(20), endMs: at(26), goal: 'Write', ongoing: false }])
   })
 
   test('activity during a pause is not session time', () => {
     const result = build(
-      [block('Notes', 0, 20, true, 'Notes'), block('YouTube', 20, 10, false), block('Notes', 30, 10, true, 'Notes')],
+      [
+        block('Notes', 0, 20, true, 'Notes'),
+        block('YouTube', 20, 10, false),
+        block('Notes', 30, 10, true, 'Notes')
+      ],
       [paused(run('r1', 'Write the report', 0, 40), [{ start: 20, end: 30 }])]
     )
     const focus = result.filter((item) => item.kind === 'focus')
@@ -275,7 +283,11 @@ describe('paused focus sessions', () => {
     const entry = paused(run('r1', 'Write the report', 0, 40), [{ start: 20, end: 30 }])
     entry.run.phases[0].todayPlanTask = { taskId: 'task-1', dateKey: '2026-11-19' }
     const sessions = buildActivitySessions(
-      [block('Notes', 0, 20, true, 'Notes'), block('YouTube', 20, 10, false), block('Notes', 30, 10, true, 'Notes')],
+      [
+        block('Notes', 0, 20, true, 'Notes'),
+        block('YouTube', 20, 10, false),
+        block('Notes', 30, 10, true, 'Notes')
+      ],
       { foldBrief: false }
     )
     const [task] = summarizeTaskTime(sessions, [entry], at(600))
@@ -300,5 +312,69 @@ describe('paused focus sessions', () => {
     expect(dayCalendarPauses([entry], now)).toEqual([
       { startMs: at(20), endMs: now, goal: 'Write the report', ongoing: true }
     ])
+  })
+})
+
+describe('time added in hindsight', () => {
+  const entry = (title: string, startMinute: number, minutes: number, productive: boolean) => {
+    const value = block(title, startMinute, minutes, productive, 'Calendar')
+    value.activityKey = `time-entry:${title}`
+    value.eventIds = []
+    value.originalEvent = { ...value.originalEvent, eventId: undefined, timeEntryId: title }
+    return value
+  }
+
+  test('an entry outside a focus session is a block of its own, titled by the entry', () => {
+    const sessions = buildActivitySessions(
+      [
+        block('Docs', 0, 20, true),
+        entry('Team meeting', 20, 60, true),
+        block('Docs', 80, 10, true)
+      ],
+      { foldBrief: false }
+    )
+    const blocks = buildDayCalendarBlocks(sessions, [], at(200))
+    expect(blocks.map((item) => [item.kind, item.title])).toEqual([
+      ['free', 'Docs'],
+      ['entry', 'Team meeting'],
+      ['free', 'Docs']
+    ])
+    expect(blocks[1]).toMatchObject({ timeEntryId: 'Team meeting', focusedMs: 60 * 60_000 })
+  })
+
+  test('a short entry splits the tracked time around it', () => {
+    const sessions = buildActivitySessions(
+      [block('Docs', 0, 20, true), entry('Call', 20, 5, true), block('Docs', 25, 10, true)],
+      { foldBrief: false }
+    )
+    const blocks = buildDayCalendarBlocks(sessions, [], at(200))
+    expect(blocks.map((item) => [item.kind, item.startMs, item.endMs])).toEqual([
+      ['free', at(0), at(20)],
+      ['entry', at(20), at(25)],
+      ['free', at(25), at(35)]
+    ])
+  })
+
+  test('neighbouring entries stay apart', () => {
+    const sessions = buildActivitySessions(
+      [entry('Reading', 0, 40, true), entry('Sketching', 40, 30, true)],
+      { foldBrief: false }
+    )
+    const blocks = buildDayCalendarBlocks(sessions, [], at(200))
+    expect(blocks.map((item) => item.title)).toEqual(['Reading', 'Sketching'])
+  })
+
+  test('an entry inside a focus session is drawn on its own and splits the session', () => {
+    const sessions = buildActivitySessions(
+      [block('Docs', 0, 20, true), entry('Phone call', 20, 10, false), block('Docs', 30, 20, true)],
+      { foldBrief: false }
+    )
+    const blocks = buildDayCalendarBlocks(sessions, [run('run-1', 'Write report', 0, 50)], at(200))
+    expect(blocks.map((item) => [item.kind, item.title, item.startMs, item.endMs])).toEqual([
+      ['focus', 'Write report', at(0), at(20)],
+      ['entry', 'Phone call', at(20), at(30)],
+      ['focus', 'Write report', at(30), at(50)]
+    ])
+    expect(blocks[1].distractedMs).toBe(10 * 60_000)
   })
 })

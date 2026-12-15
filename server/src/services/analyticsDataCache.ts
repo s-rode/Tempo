@@ -1,5 +1,6 @@
 import { ActiveWindowEventModel } from '../models/activeWindowEvent';
 import { CategoryModel } from '../models/category';
+import { withTimeEntries } from './timeEntries';
 
 type AnalyticsInputs = {
   previous: Record<string, unknown> | null;
@@ -38,9 +39,16 @@ export async function analyticsInputsFor(
       .lean(),
     CategoryModel.find({ userId }).select('_id name color isProductive').lean(),
   ]);
+  // Time entries replace what was tracked in their span, in every total.
+  const overlaid = await withTimeEntries(
+    userId,
+    events as Array<Record<string, unknown>>,
+    startDateMs,
+    endDateMs
+  );
   const value: AnalyticsInputs = {
     previous: previous as Record<string, unknown> | null,
-    events: events as Array<Record<string, unknown>>,
+    events: overlaid,
     categories: categories as Array<Record<string, unknown>>,
   };
   entries.set(key, value);

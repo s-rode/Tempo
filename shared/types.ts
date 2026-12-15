@@ -107,6 +107,8 @@ export interface ActiveWindowDetails {
 
 export interface ActiveWindowEvent extends ActiveWindowDetails, PersonalizedEventMetadata {
   eventId?: string;
+  /** Set on the read-only events that stand in for a time entry; never stored. */
+  timeEntryId?: string | null;
   userId: string;
   categoryId?: string | null;
   categoryReasoning?: string | null;
@@ -261,3 +263,22 @@ export interface FocusRuntimeSnapshot {
 export const TEMPO_LOCAL_SERVER_API_VERSION = '2026-11-tempo-local-insights-v1';
 
 export { usableDistractionNudge, type DistractionNudge } from './distractionNudge';
+
+/**
+ * Time added in hindsight on the Timeline: a calendar event the person
+ * counted as work or distraction, or a block they drew themselves. It stays in
+ * Tempo, never in the real calendar, and replaces whatever was tracked on the
+ * Mac during its span.
+ */
+export interface TimeEntry {
+  id: string;
+  title: string;
+  startMs: number;
+  endMs: number;
+  productive: boolean;
+  /** The planner goal this time went toward, when it counts as work. */
+  goalId: string | null;
+  /** The calendar event this entry classifies, or null for a drawn entry. */
+  calendarEventId: string | null;
+  calendarId: string | null;
+}

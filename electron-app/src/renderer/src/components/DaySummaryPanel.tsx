@@ -23,6 +23,7 @@ import {
   DropdownMenuTrigger
 } from './ui/dropdown-menu'
 import { gruvboxCategoryColor } from '../lib/colors'
+import { timeEntryIdOf } from '../lib/dayCalendar'
 
 interface DaySummaryPanelProps {
   dayRange: { startDateMs: number; endDateMs: number }
@@ -309,42 +310,51 @@ export default function DaySummaryPanel({
               {contextCopy && (
                 <p className="mt-2 text-xs leading-[1.45] text-muted-foreground">{contextCopy}</p>
               )}
-              {sessionForInspector.classificationStatus?.startsWith('manual') && (
-                <p className="mt-1.5 text-[11px] text-muted-foreground">Manually corrected</p>
+              {timeEntryIdOf(sessionForInspector) ? (
+                <p className="mt-1.5 text-[11px] text-muted-foreground">
+                  Added in hindsight. Right-click it in the calendar column to change it.
+                </p>
+              ) : (
+                sessionForInspector.classificationStatus?.startsWith('manual') && (
+                  <p className="mt-1.5 text-[11px] text-muted-foreground">Manually corrected</p>
+                )
               )}
-              <div className="mt-3 flex flex-wrap items-center gap-x-2.5 gap-y-1">
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button variant="outline" size="xs" disabled={recategorize.isLoading}>
-                      {recategorize.isLoading ? 'Updating…' : 'Change Category…'}
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="start">
-                    <DropdownMenuLabel>
-                      Current: {currentCategory?.name || 'Uncertain'}
-                    </DropdownMenuLabel>
-                    <DropdownMenuSeparator />
-                    {categories.map((category) => (
-                      <DropdownMenuItem
-                        key={category._id}
-                        disabled={
-                          category._id === sessionForInspector.categoryId || recategorize.isLoading
-                        }
-                        onSelect={() => moveSelectedSession(category._id)}
-                      >
-                        <span
-                          className="h-2 w-2 rounded-full"
-                          style={{ backgroundColor: gruvboxCategoryColor(category.color) }}
-                        />
-                        {category.name}
-                      </DropdownMenuItem>
-                    ))}
-                  </DropdownMenuContent>
-                </DropdownMenu>
-                <span className="text-[11px] text-muted-foreground">
-                  Only this activity changes.
-                </span>
-              </div>
+              {!timeEntryIdOf(sessionForInspector) && (
+                <div className="mt-3 flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button variant="outline" size="xs" disabled={recategorize.isLoading}>
+                        {recategorize.isLoading ? 'Updating…' : 'Change Category…'}
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="start">
+                      <DropdownMenuLabel>
+                        Current: {currentCategory?.name || 'Uncertain'}
+                      </DropdownMenuLabel>
+                      <DropdownMenuSeparator />
+                      {categories.map((category) => (
+                        <DropdownMenuItem
+                          key={category._id}
+                          disabled={
+                            category._id === sessionForInspector.categoryId ||
+                            recategorize.isLoading
+                          }
+                          onSelect={() => moveSelectedSession(category._id)}
+                        >
+                          <span
+                            className="h-2 w-2 rounded-full"
+                            style={{ backgroundColor: gruvboxCategoryColor(category.color) }}
+                          />
+                          {category.name}
+                        </DropdownMenuItem>
+                      ))}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                  <span className="text-[11px] text-muted-foreground">
+                    Only this activity changes.
+                  </span>
+                </div>
+              )}
             </div>
           </>
         ) : (

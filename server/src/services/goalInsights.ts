@@ -38,6 +38,8 @@ export interface GoalPlannerInput {
 /** Time on the clock in one work phase, with what the classifier saw in it. */
 export interface GoalPhaseWork {
   taskId: string | null;
+  /** Set when the time names its goal itself, as a time entry does. */
+  goalId?: string | null;
   workMs: number;
   focusedMs: number;
   distractedMs: number;
@@ -104,7 +106,7 @@ export const analyzeGoals = (args: {
   let linkedMs = 0;
   for (const phase of args.phases) {
     totalWorkMs += phase.workMs;
-    const goalId = goalOf(phase.taskId);
+    const goalId = phase.goalId ?? goalOf(phase.taskId);
     if (!goalId || !known.has(goalId)) continue;
     linkedMs += phase.workMs;
     const entry = totals.get(goalId) || { workMs: 0, focusedMs: 0, distractedMs: 0, sessions: 0 };
@@ -117,7 +119,7 @@ export const analyzeGoals = (args: {
   const previous = new Map<string, number>();
   let previousLinkedMs = 0;
   for (const phase of args.previousPhases) {
-    const goalId = goalOf(phase.taskId);
+    const goalId = phase.goalId ?? goalOf(phase.taskId);
     if (!goalId || !known.has(goalId)) continue;
     previousLinkedMs += phase.workMs;
     previous.set(goalId, (previous.get(goalId) || 0) + phase.workMs);

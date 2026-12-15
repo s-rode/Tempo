@@ -59,10 +59,10 @@ export function AppRulesSettings() {
     const taken = new Set(rules.map((rule) => rule.appKey))
     const names = new Map<string, string>()
     for (const event of (recentEvents as
-      | Array<{ ownerName?: string; type?: string }>
+      | Array<{ ownerName?: string; type?: string; timeEntryId?: string | null }>
       | undefined) ?? []) {
       const owner = event.ownerName?.trim()
-      if (owner && event.type !== 'system' && !taken.has(keyOf(owner)))
+      if (owner && event.type !== 'system' && !event.timeEntryId && !taken.has(keyOf(owner)))
         names.set(keyOf(owner), owner)
     }
     return [...names.values()].sort((a, b) => a.localeCompare(b))

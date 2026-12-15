@@ -250,7 +250,8 @@ const CalendarWidget = ({
               onSelectSession={onSelectSession}
             />
           )}
-          {!overview ? (
+          {/* The day calendar stays up on an empty day, so time can be added to it. */}
+          {!overview && viewMode !== 'day' ? (
             <div className="tempo-day-empty-state">
               <CalendarOff size={22} aria-hidden="true" />
               <p>No tracked activity</p>
@@ -269,7 +270,7 @@ const CalendarWidget = ({
               selectedSessionId={selectedSessionId}
               onSelectSession={onSelectSession}
             />
-          ) : (
+          ) : overview ? (
             <>
               {dayTaskSummary}
               <DayHero overview={overview} />
@@ -283,7 +284,7 @@ const CalendarWidget = ({
                 refetchEvents={refetchEvents}
               />
             </>
-          )}
+          ) : null}
         </div>
       )}
     </section>

@@ -1,4 +1,12 @@
-import { type CSSProperties, type KeyboardEvent, useEffect, useMemo, useState } from 'react'
+import {
+  type CSSProperties,
+  type KeyboardEvent,
+  type PointerEvent,
+  useEffect,
+  useMemo,
+  useRef,
+  useState
+} from 'react'
 import type { ActivitySessionBlock, FocusTimelineRun } from '../lib/activitySessions'
 import { formatDuration } from '../lib/activityByCategoryWidgetHelpers'
 import {
@@ -11,11 +19,13 @@ import {
   type DayCalendarState
 } from '../lib/dayCalendar'
 import { useAppleCalendar } from '../hooks/useAppleCalendar'
-import { packCalendarEvents } from '../lib/calendarComparison'
+import { useTimeEntries } from '../hooks/useTimeEntries'
 import { calendarPeriod } from '../lib/calendarPeriod'
 import { gruvboxCategoryColor } from '../lib/colors'
 import { cn } from '../lib/utils'
+import { Button } from './ui/button'
 import { Popover, PopoverAnchor, PopoverContent } from './ui/popover'
+import { CalendarLane, type CalendarLaneHandle } from './CalendarLane'
 
 interface DayCalendarTimelineProps {
   date: Date
@@ -66,10 +76,17 @@ const useWindowHeight = () => {
 
 function BlockDetails({
   block,
+  kindLabel,
   selectedSessionId,
-  onSelectSession
+  onSelectSession,
+  onEditEntry,
+  onDeleteEntry
 }: {
   block: DayCalendarBlock
+  kindLabel: string
+  /** For an entry block: open its editor or delete it. */
+  onEditEntry?: () => void
+  onDeleteEntry?: () => void
   selectedSessionId: string | null
   onSelectSession: (session: ActivitySessionBlock) => void
 }) {
@@ -78,7 +95,9 @@ function BlockDetails({
   return (
     <div className="tempo-cal-details">
       <div className="tempo-cal-details-kind">
-        {block.kind === 'focus' ? (
+        {block.kind === 'entry' ? (
+          <span>{kindLabel}</span>
+        ) : block.kind === 'focus' ? (
           <>
             <span className="is-focus">
               {block.focus?.kind === 'pomodoro' ? 'Pomodoro' : 'Focus session'}
@@ -99,9 +118,8 @@ function BlockDetails({
       </p>
       {block.pauseBefore && (
         <p className="tempo-cal-details-range">
-          Resumed after a{' '}
-          {formatDuration(block.pauseBefore.endMs - block.pauseBefore.startMs)} pause at{' '}
-          {timeLabel(block.pauseBefore.startMs)}
+          Resumed after a {formatDuration(block.pauseBefore.endMs - block.pauseBefore.startMs)}{' '}
+          pause at {timeLabel(block.pauseBefore.startMs)}
         </p>
       )}
       {total > 0 && (
@@ -152,6 +170,20 @@ function BlockDetails({
           </ul>
         </section>
       ))}
+      {(onEditEntry || onDeleteEntry) && (
+        <div className="tempo-cal-entry-actions">
+          {onEditEntry && (
+            <Button type="button" variant="outline" size="xs" onClick={onEditEntry}>
+              Edit…
+            </Button>
+          )}
+          {onDeleteEntry && (
+            <Button type="button" variant="ghost" size="xs" onClick={onDeleteEntry}>
+              Delete
+            </Button>
+          )}
+        </div>
+      )}
       {block.kind === 'free' && (
         <p className="tempo-cal-hint">
           No focus session was running. Start one to give this time a goal.
@@ -171,6 +203,19 @@ export default function DayCalendarTimeline({
   onSelectSession
 }: DayCalendarTimelineProps) {
   const [openBlockId, setOpenBlockId] = useState<string | null>(null)
+  const gridRef = useRef<HTMLDivElement>(null)
+  const laneRef = useRef<CalendarLaneHandle>(null)
+  // A drag across empty time in the Timeline column adds an entry, as in the
+  // calendar column; blocks, pauses and the calendar column keep their own.
+  // Popovers render elsewhere in the page but still bubble here, so only
+  // targets that really sit in the grid count.
+  const onEmptyTime = (event: PointerEvent<HTMLDivElement>) => {
+    const target = event.target as HTMLElement
+    return (
+      Boolean(gridRef.current?.contains(target)) &&
+      !target.closest('.tempo-cal-block, .tempo-cal-lane, .tempo-cal-draft')
+    )
+  }
   const windowHeight = useWindowHeight()
   const blocks = useMemo(
     () => buildDayCalendarBlocks(sessions, runs, nowMs ?? Date.now()),
@@ -196,26 +241,31 @@ export default function DayCalendarTimeline({
   const showCalendar = Boolean(calendar?.preferences.enabled && calendar.permission === 'granted')
   const calendarColor = (calendarId: string) =>
     gruvboxCategoryColor(calendar?.calendars.find((item) => item.id === calendarId)?.color)
-  const timedEvents = packCalendarEvents(calendarEvents)
-  const eventLanes = Math.max(1, ...timedEvents.map((item) => item.lane + 1))
   const allDayEvents = calendarEvents.filter((event) => event.allDay)
-
-  if (!blocks.length) {
-    return <div className="tempo-day-empty-state">No tracked activity for this day.</div>
+  const timedEvents = calendarEvents.filter((event) => !event.allDay && event.endMs > event.startMs)
+  const { entries, goals, actions } = useTimeEntries(day.startDateMs, day.endDateMs)
+  // An entry's block says where it came from and which goal it went toward.
+  const entryLabel = (timeEntryId?: string) => {
+    const entry = entries.find((item) => item.id === timeEntryId)
+    const goal = entry?.goalId ? goals.find((item) => item.id === entry.goalId) : undefined
+    const origin = entry?.calendarEventId ? 'Calendar event' : 'Added in hindsight'
+    return goal ? `${origin} · ${goal.title}` : origin
   }
+  // Only time that has passed can be counted or drawn.
+  const limitMs = nowMs ?? Math.min(day.endDateMs, Date.now())
 
-  const visibleEvents = timedEvents.filter(
-    ({ event }) => event.endMs > day.startDateMs && event.startMs < day.endDateMs
-  )
+  // An empty day still shows working hours, so time can be added to it.
+  const workdayStart = day.startDateMs + 8 * HOUR_MS
+  const spans = [...blocks, ...timedEvents, ...entries.filter((entry) => !entry.calendarEventId)]
   const firstMs = Math.max(
     day.startDateMs,
-    Math.min(blocks[0].startMs, ...visibleEvents.map(({ event }) => event.startMs))
+    spans.length ? Math.min(...spans.map((span) => span.startMs)) : workdayStart
   )
   const lastMs = Math.min(
     day.endDateMs,
     Math.max(
-      ...blocks.map((block) => block.endMs),
-      ...visibleEvents.map(({ event }) => event.endMs),
+      ...spans.map((span) => span.endMs),
+      spans.length ? 0 : Math.min(workdayStart + 10 * HOUR_MS, limitMs),
       nowMs ?? 0
     )
   )
@@ -299,12 +349,22 @@ export default function DayCalendarTimeline({
           ))}
         </div>
       )}
+      {!blocks.length && (
+        <p className="tempo-cal-empty-hint">
+          Nothing tracked on this day. Drag across the day to add time.
+        </p>
+      )}
       <div
-        className={cn('tempo-cal-grid', showCalendar && 'has-calendar')}
+        ref={gridRef}
+        className="tempo-cal-grid has-calendar"
         role="group"
-        aria-label="Your day"
+        aria-label="Your day. Drag across empty past time to add an entry."
         style={{ height: y(endMs) + 8 }}
         onKeyDown={handleKeyDown}
+        onPointerDown={(event) => onEmptyTime(event) && laneRef.current?.pointerDown(event)}
+        onPointerMove={(event) => laneRef.current?.pointerMove(event)}
+        onPointerUp={(event) => laneRef.current?.pointerUp(event)}
+        onPointerCancel={() => laneRef.current?.pointerCancel()}
       >
         {hours.map((hour) => (
           <div key={hour} className="tempo-cal-hour" style={{ top: y(hour) }} aria-hidden="true">
@@ -321,11 +381,13 @@ export default function DayCalendarTimeline({
           const selected = block.sessions.some((session) => session.id === selectedSessionId)
           const open = openBlockId === block.id
           const kindLabel =
-            block.kind === 'free'
-              ? 'No focus session'
-              : block.focus?.kind === 'pomodoro'
-                ? 'Pomodoro'
-                : 'Focus session'
+            block.kind === 'entry'
+              ? entryLabel(block.timeEntryId)
+              : block.kind === 'free'
+                ? 'No focus session'
+                : block.focus?.kind === 'pomodoro'
+                  ? 'Pomodoro'
+                  : 'Focus session'
           return (
             <Popover
               key={block.id}
@@ -344,21 +406,27 @@ export default function DayCalendarTimeline({
                   )}
                   style={{ top, height }}
                   onClick={() => setOpenBlockId(open ? null : block.id)}
+                  onContextMenu={(event) => {
+                    if (!block.timeEntryId) return
+                    event.preventDefault()
+                    setOpenBlockId(null)
+                    laneRef.current?.openEntryMenu(block.timeEntryId, event)
+                  }}
                   aria-expanded={open}
                   aria-haspopup="dialog"
                   aria-label={`${kindLabel}: ${block.title}. ${timeLabel(block.startMs)} to ${timeLabel(block.endMs)}. ${mix.map((state) => `${formatDuration(state.ms)} ${state.label}`).join(', ')}.`}
                 >
                   {fill.map((segment) => (
-                      <span
-                        key={`band:${segment.startMs}`}
-                        className={cn('tempo-cal-band', `is-${segment.state}`)}
-                        style={{
-                          top: `${((segment.startMs - block.startMs) / span) * 100}%`,
-                          height: `${((segment.endMs - segment.startMs) / span) * 100}%`
-                        }}
-                        aria-hidden="true"
-                      />
-                    ))}
+                    <span
+                      key={`band:${segment.startMs}`}
+                      className={cn('tempo-cal-band', `is-${segment.state}`)}
+                      style={{
+                        top: `${((segment.startMs - block.startMs) / span) * 100}%`,
+                        height: `${((segment.endMs - segment.startMs) / span) * 100}%`
+                      }}
+                      aria-hidden="true"
+                    />
+                  ))}
                   {fill.map((segment) => (
                     <span
                       key={`stripe:${segment.startMs}`}
@@ -409,7 +477,23 @@ export default function DayCalendarTimeline({
               >
                 <BlockDetails
                   block={block}
+                  kindLabel={kindLabel}
                   selectedSessionId={selectedSessionId}
+                  {...(() => {
+                    // A counted calendar event is changed from its right-click menu.
+                    const entry = entries.find((item) => item.id === block.timeEntryId)
+                    if (!entry || entry.calendarEventId) return {}
+                    return {
+                      onEditEntry: () => {
+                        setOpenBlockId(null)
+                        laneRef.current?.editEntry(entry.id)
+                      },
+                      onDeleteEntry: () => {
+                        setOpenBlockId(null)
+                        actions.remove(entry)
+                      }
+                    }
+                  })()}
                   onSelectSession={onSelectSession}
                 />
               </PopoverContent>
@@ -436,37 +520,19 @@ export default function DayCalendarTimeline({
             </div>
           )
         })}
-        {showCalendar && (
-          <div className="tempo-cal-lane" aria-label="Calendar events">
-            {visibleEvents.map(({ event, lane }) => {
-              const top = y(Math.max(event.startMs, startMs))
-              const height = Math.max(12, y(Math.min(event.endMs, endMs)) - top - 2)
-              return (
-                <div
-                  key={event.id}
-                  className="tempo-cal-event"
-                  style={
-                    {
-                      top,
-                      height,
-                      left: `${(lane / eventLanes) * 100}%`,
-                      width: `calc(${100 / eventLanes}% - 2px)`,
-                      '--calendar-color': calendarColor(event.calendarId)
-                    } as CSSProperties
-                  }
-                  title={`${event.title}, ${timeLabel(event.startMs)}–${timeLabel(event.endMs)}${event.location ? `, ${event.location}` : ''}`}
-                >
-                  <span>{event.title}</span>
-                  {height >= 30 && (
-                    <time>
-                      {timeLabel(event.startMs)}–{timeLabel(event.endMs)}
-                    </time>
-                  )}
-                </div>
-              )
-            })}
-          </div>
-        )}
+        <CalendarLane
+          ref={laneRef}
+          gridRef={gridRef}
+          startMs={startMs}
+          endMs={endMs}
+          pxPerMinute={pxPerMinute}
+          limitMs={limitMs}
+          events={timedEvents}
+          entries={entries}
+          goals={goals}
+          calendarColor={calendarColor}
+          actions={actions}
+        />
         {nowMs !== null && nowMs >= startMs && nowMs <= endMs && (
           <div className="tempo-cal-now" style={{ top: y(nowMs) }} aria-hidden="true" />
         )}
