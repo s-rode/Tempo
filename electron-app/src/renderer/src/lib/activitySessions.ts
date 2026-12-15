@@ -683,6 +683,8 @@ const canonicalUrl = (value?: string): string | null => {
 }
 
 export const displayKeyForBlock = (block: ProcessedEventBlock): string => {
+  // Each time entry stays its own activity, even next to another one.
+  if (block.originalEvent.timeEntryId) return `entry:${block.originalEvent.timeEntryId}`
   const browser = block.originalEvent.browser
   if (browser === 'firefox') return `firefox:${normalize(block.title || block.activityLabel)}`
   if (browser === 'chrome' || browser === 'safari') {

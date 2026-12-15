@@ -32,11 +32,15 @@ export interface DayCalendarSegment {
  * person started, titled with its goal, and holds everything that happened
  * while it ran, distractions included.  A `free` block is tracked time with no
  * session running; it is never split by app switches, only by an idle gap or
- * a focus session.
+ * a focus session.  An `entry` block is time added in hindsight (a calendar
+ * event counted as work or distraction, or a block drawn by hand) outside
+ * any focus session.
  */
 export interface DayCalendarBlock {
   id: string
-  kind: 'focus' | 'free'
+  kind: 'focus' | 'free' | 'entry'
+  /** The time entry an `entry` block stands for. */
+  timeEntryId?: string
   title: string
   startMs: number
   endMs: number
@@ -88,6 +92,11 @@ const SEGMENT_JOIN_MS = 30 * 1000
 export const SESSION_BREAK_MS = 10 * 60 * 1000
 // A pause shorter than this is not drawn: the session block simply continues.
 export const PAUSE_SPLIT_MS = 60 * 1000
+
+/** The time entry a session stands for, when it was added in hindsight. */
+export const timeEntryIdOf = (session: ActivitySessionBlock): string | null =>
+  session.sourceBlocks.find((block) => block.originalEvent?.timeEntryId)?.originalEvent
+    .timeEntryId ?? null
 
 const stateOf = (session: ActivitySessionBlock): DayCalendarState =>
   session.isProductive === true
@@ -366,6 +375,8 @@ export const buildDayCalendarBlocks = (
 
   const focusPieces = intervals.map(() => [] as Piece[])
   const freeGroups: Piece[][] = []
+  const entryGroups = new Map<string, Piece[]>()
+  let entryBetween = false
   for (const piece of pieces) {
     const middle = (piece.startMs + piece.endMs) / 2
     const index = intervals.findIndex((item) => item.startMs <= middle && middle < item.endMs)
@@ -373,13 +384,22 @@ export const buildDayCalendarBlocks = (
       focusPieces[index].push(piece)
       continue
     }
+    // Time added in hindsight is a block of its own, never folded into the
+    // tracked time around it.
+    const entryId = timeEntryIdOf(piece.session)
+    if (entryId) {
+      entryGroups.set(entryId, [...(entryGroups.get(entryId) || []), piece])
+      entryBetween = true
+      continue
+    }
     const group = freeGroups[freeGroups.length - 1]
     const last = group?.[group.length - 1]
     const sessionBetween =
       last && intervals.some((item) => item.startMs >= last.endMs && item.startMs < piece.startMs)
-    if (!group || sessionBetween || piece.startMs - last.endMs >= TIMELINE_GAP_MS)
+    if (!group || sessionBetween || entryBetween || piece.startMs - last.endMs >= TIMELINE_GAP_MS)
       freeGroups.push([piece])
     else group.push(piece)
+    entryBetween = false
   }
 
   const focusRanges = intervals.map((item) => ({ startMs: item.startMs, endMs: item.endMs }))
@@ -423,7 +443,19 @@ export const buildDayCalendarBlocks = (
         : {})
     }))
   )
-  return [...focusBlocks, ...freeBlocks].sort((left, right) => left.startMs - right.startMs)
+  const entryBlocks = [...entryGroups.entries()].map(([timeEntryId, group]) => ({
+    ...makeBlock(
+      'entry',
+      group,
+      Math.min(...group.map((piece) => piece.startMs)),
+      Math.max(...group.map((piece) => piece.endMs))
+    ),
+    title: group[0].session.title || group[0].session.label,
+    timeEntryId
+  }))
+  return [...focusBlocks, ...freeBlocks, ...entryBlocks].sort(
+    (left, right) => left.startMs - right.startMs
+  )
 }
 
 /** One line of a block summary: an activity, site or app and the time it took. */
