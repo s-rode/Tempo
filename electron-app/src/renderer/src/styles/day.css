@@ -1286,6 +1286,74 @@
 .tempo-cal-event > time {
   color: hsl(var(--muted-foreground));
 }
+/* Time added in hindsight: counted calendar events carry a state dot, drawn
+   entries take the state's colour, and the future is out of reach. */
+.tempo-cal-event {
+  cursor: default;
+  outline: none;
+}
+.tempo-cal-event:focus-visible {
+  z-index: 2;
+  box-shadow:
+    inset 2px 0 0 var(--calendar-color),
+    0 0 0 2px var(--tempo-system-accent);
+}
+.tempo-cal-event > span .tempo-day-dot {
+  margin-right: 4px;
+  vertical-align: 1px;
+}
+.tempo-cal-event.is-counted {
+  box-shadow:
+    inset 2px 0 0 var(--calendar-color),
+    inset 0 0 0 1px color-mix(in srgb, var(--calendar-color) 35%, transparent);
+}
+.tempo-cal-event.is-entry {
+  background: color-mix(in srgb, var(--calendar-color) 18%, transparent);
+}
+.tempo-cal-event.is-entry > span .tempo-day-dot {
+  display: none;
+}
+.tempo-cal-event.is-upcoming {
+  opacity: 0.75;
+}
+.tempo-cal-draft {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 3;
+  overflow: hidden;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--tempo-system-accent) 18%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tempo-system-accent) 55%, transparent);
+  padding: 2px 6px;
+  color: hsl(var(--foreground));
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.tempo-entry-editor {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+}
+.tempo-entry-editor-range {
+  color: hsl(var(--muted-foreground));
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.tempo-entry-editor-count {
+  justify-self: start;
+}
+.tempo-entry-editor-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.tempo-cal-empty-hint {
+  margin-top: 6px;
+  color: hsl(var(--muted-foreground));
+  font-size: 11.5px;
+}
 .tempo-cal-allday {
   display: flex;
   flex-wrap: wrap;
