@@ -2,12 +2,17 @@ import {
   type CSSProperties,
   type FormEvent,
   type KeyboardEvent,
+  type MouseEvent,
   type PointerEvent,
   type ReactElement,
+  type RefObject,
+  forwardRef,
+  useImperativeHandle,
   useMemo,
   useRef,
   useState
 } from 'react'
+import { createPortal } from 'react-dom'
 import { Check, Pencil, Target, Trash2 } from 'lucide-react'
 import type { CalendarEvent } from 'shared/calendar'
 import type { TimeEntry } from 'shared'
@@ -70,6 +75,22 @@ interface CalendarLaneProps {
   goals: LaneGoal[]
   calendarColor: (calendarId: string) => string
   actions: CalendarLaneActions
+  /** The whole day grid, where a drag in the Timeline's own column is drawn. */
+  gridRef: RefObject<HTMLDivElement | null>
+}
+
+/**
+ * Lets the Timeline column draw entries too: it forwards its pointer events
+ * on empty time, and a right-click on an entry block, to the lane.
+ */
+export interface CalendarLaneHandle {
+  pointerDown: (event: PointerEvent<HTMLDivElement>) => void
+  pointerMove: (event: PointerEvent<HTMLDivElement>) => void
+  pointerUp: (event: PointerEvent<HTMLDivElement>) => void
+  pointerCancel: () => void
+  openEntryMenu: (timeEntryId: string, event: MouseEvent<HTMLElement>) => void
+  /** Opens a drawn entry's editor. */
+  editEntry: (timeEntryId: string) => void
 }
 
 const timeLabel = (ms: number) =>
@@ -210,20 +231,15 @@ function EntryEditor({
  * drag across empty past time to add an entry of your own. Entries stay in
  * Tempo and never reach the real calendar.
  */
-export function CalendarLane({
-  startMs,
-  endMs,
-  pxPerMinute,
-  limitMs,
-  events,
-  entries,
-  goals,
-  calendarColor,
-  actions
-}: CalendarLaneProps) {
+export const CalendarLane = forwardRef<CalendarLaneHandle, CalendarLaneProps>(function CalendarLane(
+  { startMs, endMs, pxPerMinute, limitMs, events, entries, goals, calendarColor, actions, gridRef },
+  ref
+) {
   const laneRef = useRef<HTMLDivElement>(null)
-  const drag = useRef<{ anchorMs: number; pointerId: number } | null>(null)
-  const [draft, setDraft] = useState<{ startMs: number; endMs: number } | null>(null)
+  const drag = useRef<{ anchorMs: number; pointerId: number; inGrid: boolean } | null>(null)
+  const [draft, setDraft] = useState<{ startMs: number; endMs: number; inGrid: boolean } | null>(
+    null
+  )
   const [prompt, setPrompt] = useState<Prompt | null>(null)
   const [menuTarget, setMenuTarget] = useState<
     { kind: 'event'; event: CalendarEvent } | { kind: 'entry'; entry: TimeEntry } | null
@@ -262,31 +278,75 @@ export function CalendarLane({
   ]).filter(({ event }) => event.endMs > startMs && event.startMs < endMs)
   const lanes = Math.max(1, ...packed.map((item) => item.lane + 1))
 
-  const startDrag = (event: PointerEvent<HTMLDivElement>) => {
-    if (event.button !== 0 || event.target !== event.currentTarget) return
+  // A drag in the lane, or forwarded from empty time in the Timeline column.
+  const beginDrag = (event: PointerEvent<HTMLDivElement>, inGrid: boolean) => {
+    if (event.button !== 0) return
     const anchorMs = snapToStep(msAt(event.clientY))
     if (anchorMs >= limitMs) return
     event.preventDefault()
     event.currentTarget.setPointerCapture(event.pointerId)
-    drag.current = { anchorMs, pointerId: event.pointerId }
+    drag.current = { anchorMs, pointerId: event.pointerId, inGrid }
     setPrompt(null)
-    setDraft({ startMs: anchorMs, endMs: Math.min(limitMs, anchorMs + ENTRY_STEP_MS) })
+    setDraft({ startMs: anchorMs, endMs: Math.min(limitMs, anchorMs + ENTRY_STEP_MS), inGrid })
+  }
+  const startDrag = (event: PointerEvent<HTMLDivElement>) => {
+    if (event.target === event.currentTarget) beginDrag(event, false)
   }
   const moveDrag = (event: PointerEvent<HTMLDivElement>) => {
-    if (!drag.current || drag.current.pointerId !== event.pointerId) return
-    setDraft(entryDraftFromDrag(drag.current.anchorMs, msAt(event.clientY), startMs, limitMs))
+    const current = drag.current
+    if (!current || current.pointerId !== event.pointerId) return
+    setDraft({
+      ...entryDraftFromDrag(current.anchorMs, msAt(event.clientY), startMs, limitMs),
+      inGrid: current.inGrid
+    })
   }
   const endDrag = (event: PointerEvent<HTMLDivElement>) => {
-    if (!drag.current || drag.current.pointerId !== event.pointerId) return
-    const next = entryDraftFromDrag(drag.current.anchorMs, msAt(event.clientY), startMs, limitMs)
+    const current = drag.current
+    if (!current || current.pointerId !== event.pointerId) return
+    const next = entryDraftFromDrag(current.anchorMs, msAt(event.clientY), startMs, limitMs)
     drag.current = null
     if (next.endMs - next.startMs < MIN_ENTRY_MS) {
       setDraft(null)
       return
     }
-    setDraft(next)
+    setDraft({ ...next, inGrid: current.inGrid })
     setPrompt({ kind: 'edit', key: DRAFT_KEY, entry: null, ...next })
   }
+  const cancelDrag = () => {
+    drag.current = null
+    setDraft(null)
+  }
+  useImperativeHandle(ref, () => ({
+    pointerDown: (event) => beginDrag(event, true),
+    pointerMove: moveDrag,
+    pointerUp: endDrag,
+    pointerCancel: cancelDrag,
+    editEntry: (timeEntryId) => {
+      const entry = drawnById.get(timeEntryId)
+      if (entry) window.setTimeout(() => editEntry(entry), 0)
+    },
+    openEntryMenu: (timeEntryId, event) => {
+      const entry = entries.find((item) => item.id === timeEntryId)
+      if (!entry) return
+      openMenu(
+        entry.calendarEventId
+          ? {
+              kind: 'event',
+              event: events.find((item) => item.id === entry.calendarEventId) ?? {
+                id: entry.calendarEventId,
+                calendarId: entry.calendarId ?? '',
+                title: entry.title,
+                startMs: entry.startMs,
+                endMs: entry.endMs,
+                allDay: false
+              }
+            }
+          : { kind: 'entry', entry },
+        event,
+        event.currentTarget
+      )
+    }
+  }))
 
   const closePrompt = () => {
     setPrompt(null)
@@ -417,10 +477,7 @@ export function CalendarLane({
       onPointerDown={startDrag}
       onPointerMove={moveDrag}
       onPointerUp={endDrag}
-      onPointerCancel={() => {
-        drag.current = null
-        setDraft(null)
-      }}
+      onPointerCancel={cancelDrag}
     >
       {packed.map(({ event, lane }) => {
         const isDrawn = event.calendarId === DRAWN_CALENDAR
@@ -487,22 +544,25 @@ export function CalendarLane({
         )
       })}
       {draft &&
-        withPrompt(
-          DRAFT_KEY,
-          <div
-            key={DRAFT_KEY}
-            className="tempo-cal-draft"
-            style={{
-              top: y(draft.startMs),
-              height: Math.max(6, y(draft.endMs) - y(draft.startMs) - 2)
-            }}
-            aria-hidden="true"
-          >
-            <span>
-              {timeLabel(draft.startMs)}–{timeLabel(draft.endMs)}
-            </span>
-          </div>
-        )}
+        (() => {
+          const ghost = withPrompt(
+            DRAFT_KEY,
+            <div
+              key={DRAFT_KEY}
+              className={cn('tempo-cal-draft', draft.inGrid && 'is-in-grid')}
+              style={{
+                top: y(draft.startMs),
+                height: Math.max(6, y(draft.endMs) - y(draft.startMs) - 2)
+              }}
+              aria-hidden="true"
+            >
+              <span>
+                {timeLabel(draft.startMs)}–{timeLabel(draft.endMs)}
+              </span>
+            </div>
+          )
+          return draft.inGrid && gridRef.current ? createPortal(ghost, gridRef.current) : ghost
+        })()}
       <AnchoredMenu
         anchor={menu.anchor}
         onClose={menu.close}
@@ -565,4 +625,4 @@ export function CalendarLane({
       </AnchoredMenu>
     </div>
   )
-}
+})

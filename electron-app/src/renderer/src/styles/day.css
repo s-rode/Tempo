@@ -1437,3 +1437,17 @@
   color: hsl(var(--muted-foreground));
   white-space: nowrap;
 }
+
+/* A drag in the Timeline's own column is drawn where the blocks go. */
+.tempo-cal-draft.is-in-grid {
+  left: 58px;
+  right: calc(20% + 10px);
+  padding: 4px 10px;
+  font-size: 11.5px;
+}
+.tempo-cal-entry-actions {
+  display: flex;
+  gap: 6px;
+  border-top: 1px solid var(--day-hairline);
+  padding-top: 8px;
+}

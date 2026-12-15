@@ -1,4 +1,12 @@
-import { type CSSProperties, type KeyboardEvent, useEffect, useMemo, useState } from 'react'
+import {
+  type CSSProperties,
+  type KeyboardEvent,
+  type PointerEvent,
+  useEffect,
+  useMemo,
+  useRef,
+  useState
+} from 'react'
 import type { ActivitySessionBlock, FocusTimelineRun } from '../lib/activitySessions'
 import { formatDuration } from '../lib/activityByCategoryWidgetHelpers'
 import {
@@ -15,8 +23,9 @@ import { useTimeEntries } from '../hooks/useTimeEntries'
 import { calendarPeriod } from '../lib/calendarPeriod'
 import { gruvboxCategoryColor } from '../lib/colors'
 import { cn } from '../lib/utils'
+import { Button } from './ui/button'
 import { Popover, PopoverAnchor, PopoverContent } from './ui/popover'
-import { CalendarLane } from './CalendarLane'
+import { CalendarLane, type CalendarLaneHandle } from './CalendarLane'
 
 interface DayCalendarTimelineProps {
   date: Date
@@ -69,10 +78,15 @@ function BlockDetails({
   block,
   kindLabel,
   selectedSessionId,
-  onSelectSession
+  onSelectSession,
+  onEditEntry,
+  onDeleteEntry
 }: {
   block: DayCalendarBlock
   kindLabel: string
+  /** For an entry block: open its editor or delete it. */
+  onEditEntry?: () => void
+  onDeleteEntry?: () => void
   selectedSessionId: string | null
   onSelectSession: (session: ActivitySessionBlock) => void
 }) {
@@ -156,6 +170,20 @@ function BlockDetails({
           </ul>
         </section>
       ))}
+      {(onEditEntry || onDeleteEntry) && (
+        <div className="tempo-cal-entry-actions">
+          {onEditEntry && (
+            <Button type="button" variant="outline" size="xs" onClick={onEditEntry}>
+              Edit…
+            </Button>
+          )}
+          {onDeleteEntry && (
+            <Button type="button" variant="ghost" size="xs" onClick={onDeleteEntry}>
+              Delete
+            </Button>
+          )}
+        </div>
+      )}
       {block.kind === 'free' && (
         <p className="tempo-cal-hint">
           No focus session was running. Start one to give this time a goal.
@@ -175,6 +203,19 @@ export default function DayCalendarTimeline({
   onSelectSession
 }: DayCalendarTimelineProps) {
   const [openBlockId, setOpenBlockId] = useState<string | null>(null)
+  const gridRef = useRef<HTMLDivElement>(null)
+  const laneRef = useRef<CalendarLaneHandle>(null)
+  // A drag across empty time in the Timeline column adds an entry, as in the
+  // calendar column; blocks, pauses and the calendar column keep their own.
+  // Popovers render elsewhere in the page but still bubble here, so only
+  // targets that really sit in the grid count.
+  const onEmptyTime = (event: PointerEvent<HTMLDivElement>) => {
+    const target = event.target as HTMLElement
+    return (
+      Boolean(gridRef.current?.contains(target)) &&
+      !target.closest('.tempo-cal-block, .tempo-cal-lane, .tempo-cal-draft')
+    )
+  }
   const windowHeight = useWindowHeight()
   const blocks = useMemo(
     () => buildDayCalendarBlocks(sessions, runs, nowMs ?? Date.now()),
@@ -310,15 +351,20 @@ export default function DayCalendarTimeline({
       )}
       {!blocks.length && (
         <p className="tempo-cal-empty-hint">
-          Nothing tracked on this day. Drag in the calendar column to add time.
+          Nothing tracked on this day. Drag across the day to add time.
         </p>
       )}
       <div
+        ref={gridRef}
         className="tempo-cal-grid has-calendar"
         role="group"
-        aria-label="Your day"
+        aria-label="Your day. Drag across empty past time to add an entry."
         style={{ height: y(endMs) + 8 }}
         onKeyDown={handleKeyDown}
+        onPointerDown={(event) => onEmptyTime(event) && laneRef.current?.pointerDown(event)}
+        onPointerMove={(event) => laneRef.current?.pointerMove(event)}
+        onPointerUp={(event) => laneRef.current?.pointerUp(event)}
+        onPointerCancel={() => laneRef.current?.pointerCancel()}
       >
         {hours.map((hour) => (
           <div key={hour} className="tempo-cal-hour" style={{ top: y(hour) }} aria-hidden="true">
@@ -360,6 +406,12 @@ export default function DayCalendarTimeline({
                   )}
                   style={{ top, height }}
                   onClick={() => setOpenBlockId(open ? null : block.id)}
+                  onContextMenu={(event) => {
+                    if (!block.timeEntryId) return
+                    event.preventDefault()
+                    setOpenBlockId(null)
+                    laneRef.current?.openEntryMenu(block.timeEntryId, event)
+                  }}
                   aria-expanded={open}
                   aria-haspopup="dialog"
                   aria-label={`${kindLabel}: ${block.title}. ${timeLabel(block.startMs)} to ${timeLabel(block.endMs)}. ${mix.map((state) => `${formatDuration(state.ms)} ${state.label}`).join(', ')}.`}
@@ -427,6 +479,21 @@ export default function DayCalendarTimeline({
                   block={block}
                   kindLabel={kindLabel}
                   selectedSessionId={selectedSessionId}
+                  {...(() => {
+                    // A counted calendar event is changed from its right-click menu.
+                    const entry = entries.find((item) => item.id === block.timeEntryId)
+                    if (!entry || entry.calendarEventId) return {}
+                    return {
+                      onEditEntry: () => {
+                        setOpenBlockId(null)
+                        laneRef.current?.editEntry(entry.id)
+                      },
+                      onDeleteEntry: () => {
+                        setOpenBlockId(null)
+                        actions.remove(entry)
+                      }
+                    }
+                  })()}
                   onSelectSession={onSelectSession}
                 />
               </PopoverContent>
@@ -454,6 +521,8 @@ export default function DayCalendarTimeline({
           )
         })}
         <CalendarLane
+          ref={laneRef}
+          gridRef={gridRef}
           startMs={startMs}
           endMs={endMs}
           pxPerMinute={pxPerMinute}
