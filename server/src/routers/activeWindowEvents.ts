@@ -621,6 +621,8 @@ export const activeWindowEventsRouter = router({
           });
           await event.save();
           invalidateAnalyticsInputs(userId);
+          // Like any committed capture, this ends the wait after sleep/unlock.
+          await resumeAfterSystemCapture(userId);
           return {
             reused: true as const,
             event: { ...event.toObject(), eventId: String(event._id) } as ActiveWindowEvent,
@@ -709,6 +711,7 @@ export const activeWindowEventsRouter = router({
       });
       await event.save();
       invalidateAnalyticsInputs(userId);
+      await resumeAfterSystemCapture(userId);
       return {
         reused: true as const,
         event: { ...event.toObject(), eventId: String(event._id) } as ActiveWindowEvent,

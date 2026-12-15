@@ -728,6 +728,16 @@ export function MainAppContent() {
           succeeded ? null : failedForegroundCapture(current, sequence)
         )
       }
+      // A committed window capture is the boundary that ends the wait after
+      // sleep or unlock. Firefox page reuse and DOM uploads commit too, so all
+      // paths release the "rechecking" state, not only a full classification.
+      const markFreshActivityCommitted = () => {
+        void trpcUtils.focusRuntime.getState.invalidate()
+        if (details.type === 'system') return
+        setSystemSuspension((previous) =>
+          previous.awaitingFreshActivity ? { ...previous, awaitingFreshActivity: false } : previous
+        )
+      }
       const systemName = details.ownerName || ''
       if (systemName === 'System Lock' || systemName === 'System Sleep') {
         setSystemSuspension((previous) => ({
@@ -808,6 +818,7 @@ export function MainAppContent() {
                 requestEventsRefresh(() => void trpcUtils.activeWindowEvents.getEventsForDateRange.invalidate())
                 trpcUtils.analytics.getPeriod.invalidate()
                 finishCapture(true)
+                markFreshActivityCommitted()
               })
               .catch(() => finishCapture(false))
           } else {
@@ -840,6 +851,7 @@ export function MainAppContent() {
               requestEventsRefresh(() => void trpcUtils.activeWindowEvents.getEventsForDateRange.invalidate())
               trpcUtils.analytics.getPeriod.invalidate()
               finishCapture(true)
+              markFreshActivityCommitted()
             } else {
               classifyDomOrCapture()
             }
@@ -868,7 +880,7 @@ export function MainAppContent() {
             // System transitions and the first capture after one both change the
             // persisted runtime. Reconcile once per committed capture so the
             // dashboard and notch do not wait for a background heartbeat.
-            void trpcUtils.focusRuntime.getState.invalidate()
+            markFreshActivityCommitted()
             // Enrichment is intentionally server-side and starts after twelve
             // stable seconds. Refresh once after that window without restoring
             // the old one-second database polling loop.
@@ -878,13 +890,6 @@ export function MainAppContent() {
               requestEventsRefresh(() => void trpcUtils.activeWindowEvents.getEventsForDateRange.invalidate())
               trpcUtils.analytics.getPeriod.invalidate()
             }, 18_000)
-            if (details.type !== 'system') {
-              setSystemSuspension((previous) =>
-                previous.awaitingFreshActivity
-                  ? { ...previous, awaitingFreshActivity: false }
-                  : previous
-              )
-            }
           })
           .catch(() => finishCapture(false))
           .finally(() => {
