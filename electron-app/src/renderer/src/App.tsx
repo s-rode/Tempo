@@ -731,6 +731,8 @@ export function MainAppContent() {
       // A committed window capture is the boundary that ends the wait after
       // sleep or unlock. Firefox page reuse and DOM uploads commit too, so all
       // paths release the "rechecking" state, not only a full classification.
+      // System transitions change the persisted runtime too, so reconcile once
+      // per committed capture instead of waiting for a background heartbeat.
       const markFreshActivityCommitted = () => {
         void trpcUtils.focusRuntime.getState.invalidate()
         if (details.type === 'system') return
@@ -754,7 +756,13 @@ export function MainAppContent() {
             locked,
             sleeping,
             suspendedAtMs: locked || sleeping ? previous.suspendedAtMs : null,
-            awaitingFreshActivity: !locked && !sleeping
+            // Wake and unlock each arrive twice (Electron and the native
+            // observer). Only the transition out of sleep/lock starts the
+            // wait; a duplicate after the fresh capture must not restart it.
+            awaitingFreshActivity:
+              previous.locked || previous.sleeping
+                ? !locked && !sleeping
+                : previous.awaitingFreshActivity
           }
         })
       }
@@ -811,6 +819,7 @@ export function MainAppContent() {
             )
               .then((createdEvent) => {
                 if (createdEvent) window.api.acknowledgeActivityCapture(captureId)
+                if (createdEvent) markFreshActivityCommitted()
                 if (sequence !== currentCaptureSequenceRef.current) return
                 if (!createdEvent) return finishCapture(false)
                 void trpcUtils.activeWindowEvents.getLatestEvent.cancel()
@@ -818,7 +827,6 @@ export function MainAppContent() {
                 requestEventsRefresh(() => void trpcUtils.activeWindowEvents.getEventsForDateRange.invalidate())
                 trpcUtils.analytics.getPeriod.invalidate()
                 finishCapture(true)
-                markFreshActivityCommitted()
               })
               .catch(() => finishCapture(false))
           } else {
@@ -843,6 +851,7 @@ export function MainAppContent() {
           })
           .then((result) => {
             if (result.reused) window.api.acknowledgeActivityCapture(captureId)
+            if (result.reused) markFreshActivityCommitted()
             if (sequence !== currentCaptureSequenceRef.current) return
             if (result.reused) {
               firefoxPageContextRef.current.delete(details.navigationFingerprint!)
@@ -851,7 +860,6 @@ export function MainAppContent() {
               requestEventsRefresh(() => void trpcUtils.activeWindowEvents.getEventsForDateRange.invalidate())
               trpcUtils.analytics.getPeriod.invalidate()
               finishCapture(true)
-              markFreshActivityCommitted()
             } else {
               classifyDomOrCapture()
             }
@@ -870,6 +878,9 @@ export function MainAppContent() {
         )
           .then((createdEvent) => {
             if (createdEvent) window.api.acknowledgeActivityCapture(captureId)
+            // Before the sequence check: a later system event (wake and
+            // unlock arrive twice) must not keep the wait open.
+            if (createdEvent) markFreshActivityCommitted()
             if (sequence !== currentCaptureSequenceRef.current) return
             if (!createdEvent) return finishCapture(false)
             void trpcUtils.activeWindowEvents.getLatestEvent.cancel()
@@ -877,10 +888,6 @@ export function MainAppContent() {
             requestEventsRefresh(() => void trpcUtils.activeWindowEvents.getEventsForDateRange.invalidate())
             trpcUtils.analytics.getPeriod.invalidate()
             finishCapture(true)
-            // System transitions and the first capture after one both change the
-            // persisted runtime. Reconcile once per committed capture so the
-            // dashboard and notch do not wait for a background heartbeat.
-            markFreshActivityCommitted()
             // Enrichment is intentionally server-side and starts after twelve
             // stable seconds. Refresh once after that window without restoring
             // the old one-second database polling loop.
