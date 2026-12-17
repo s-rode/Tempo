@@ -297,6 +297,10 @@ final class NotchController: NSObject, ObservableObject {
   // Only used if AppKit cannot install a mouse monitor.
   private var pointerTimer: DispatchSourceTimer?
   private var overlapMonitor: NotchOverlapMonitor?
+  private var menuBarMonitor: NotchMenuBarMonitor?
+  /// Where the frontmost app's last menu title left of the notch ends, in
+  /// panel coordinates; nil while unknown.
+  @Published private(set) var menuMaxX: CGFloat?
   private var pillActivation = NotchPillActivation()
   private var transitionAlertWork: DispatchWorkItem?
   private var distractionAlertWork: DispatchWorkItem?
@@ -313,6 +317,7 @@ final class NotchController: NSObject, ObservableObject {
     let host = PassthroughHostingView(rootView: AnyView(NotchRootView(controller: self)), controller: self)
     self.host = host
     overlapMonitor = NotchOverlapMonitor { [weak self] in self?.setPillsSuppressed($0) }
+    menuBarMonitor = NotchMenuBarMonitor { [weak self] in self?.setMenuMaxX(globalX: $0) }
     panel.contentView = host
     observeMenuBarAppearance()
     positionPanel()
@@ -351,7 +356,34 @@ final class NotchController: NSObject, ObservableObject {
       display: true
     )
     refreshOverlapGeometry()
+    refreshMenuBarGeometry()
     host?.refreshInteractionRegions()
+  }
+
+  /// Room for the left ring timer when the frontmost app's menus reach it;
+  /// nil keeps the regular pill. Classic pills keep their fixed layout.
+  var leftPillRoom: CGFloat? {
+    guard activeNotchStyle != .classic else { return nil }
+    return NotchInteractionLayout.leftPillRoom(
+      menuMaxX: menuMaxX, notchLeft: (panelWidth - geometry.notchWidth) / 2,
+      pillWidth: pillWidth, notchGap: notchGap
+    )
+  }
+
+  private func refreshMenuBarGeometry() {
+    let primaryHeight = CGDisplayBounds(CGMainDisplayID()).height
+    let frame = geometry.screen.frame
+    menuBarMonitor?.updateGeometry(
+      notchMidX: frame.midX, menuBarTop: primaryHeight - frame.maxY, menuBarHeight: geometry.menuBarHeight
+    )
+  }
+
+  private func setMenuMaxX(globalX: CGFloat?) {
+    let local = globalX.map { $0 - panel.frame.minX }
+    guard local != menuMaxX else { return }
+    menuMaxX = local
+    refreshOverlapGeometry()
+    refreshPointerInteraction(allowHoverClose: false)
   }
 
   var expandedContentHeight: CGFloat {
@@ -375,7 +407,8 @@ final class NotchController: NSObject, ObservableObject {
       notchWidth: geometry.notchWidth, menuBarHeight: geometry.menuBarHeight,
       pillWidth: pillWidth, notchGap: notchGap, expandedHeight: expandedContentHeight,
       // The card sits lower and adds a little bottom padding of its own.
-      cardGap: activeNotchStyle == .light ? lightCardGap + 8 : 0
+      cardGap: activeNotchStyle == .light ? lightCardGap + 8 : 0,
+      leftPillRoom: leftPillRoom
     )
   }
 
@@ -397,7 +430,7 @@ final class NotchController: NSObject, ObservableObject {
     let visiblePills = interactionLayout.pillRects(isFlipped: false).map { region in
       CGRect(x: panel.frame.minX + region.minX,
              y: frame.maxY - geometry.menuBarHeight / 2 - pillHeight / 2,
-             width: pillWidth, height: pillHeight)
+             width: region.width, height: pillHeight)
     }
     overlapMonitor?.updateGeometry(notch: quartz(notch), pills: visiblePills.map(quartz))
   }
@@ -796,10 +829,12 @@ final class NotchController: NSObject, ObservableObject {
   private func refreshBackgroundWork() {
     if panel.isVisible && !systemSuspended {
       overlapMonitor?.start()
+      menuBarMonitor?.start()
       startPointerTracking()
     } else {
       stopPointerTracking()
       overlapMonitor?.stop()
+      menuBarMonitor?.stop()
     }
     refreshDisplayClock()
   }
@@ -1299,6 +1334,10 @@ struct TimerPill: View {
   }
 }
 
+/// How much of the ring timer fits beside the frontmost app's menus: the
+/// regular fixed-width pill, just ring and time, or only the ring.
+enum RingPillFit { case regular, compact, ringOnly }
+
 /**
  Ring and time for the light and dark styles, drawn like the Pomodoro item in
  the menu bar. The ring shows this side's share of the session; a distraction
@@ -1317,6 +1356,7 @@ struct RingTimerPill: View {
   let style: NotchStyle
   let menuBarIsDark: Bool
   var hovered = false
+  var fit: RingPillFit = .regular
 
   private var displayValue: Int {
     let divisor = precision == .minutes ? 60_000 : 1_000
@@ -1348,10 +1388,12 @@ struct RingTimerPill: View {
         }
         .frame(width: 12, height: 12)
       }
-      NativeClockTimerText(identity: label, text: text, value: displayValue, precision: precision, isFrozen: isFrozen, animationsEnabled: animateDigits)
+      if fit != .ringOnly {
+        NativeClockTimerText(identity: label, text: text, value: displayValue, precision: precision, isFrozen: isFrozen, animationsEnabled: animateDigits)
+      }
     }
     .foregroundStyle(paused ? foreground.opacity(0.5) : active || showsAlert ? foreground : foreground.opacity(0.62))
-    .frame(width: pillWidth, height: pillHeight)
+    .modifier(RingPillFrame(fit: fit, style: style))
     .background {
       let shape = Capsule(style: .continuous)
       ZStack {
@@ -1366,6 +1408,27 @@ struct RingTimerPill: View {
       }
     }
     .accessibilityLabel("\(label), \(text)\(paused ? ", paused" : active || showsAlert ? ", active" : "")")
+  }
+}
+
+/// Regular pills share one fixed width. Compact ones hug ring and time, with
+/// just enough padding for the hover highlight (or the dark capsule).
+private struct RingPillFrame: ViewModifier {
+  let fit: RingPillFit
+  let style: NotchStyle
+
+  func body(content: Content) -> some View {
+    switch fit {
+    case .regular:
+      content.frame(width: pillWidth, height: pillHeight)
+    case .compact:
+      content
+        .padding(.horizontal, style == .dark ? 7 : 3)
+        .fixedSize(horizontal: true, vertical: false)
+        .frame(height: pillHeight)
+    case .ringOnly:
+      content.frame(width: style == .dark ? pillHeight : 18, height: pillHeight)
+    }
   }
 }
 
@@ -1931,8 +1994,24 @@ struct NotchRootView: View {
             TimerPill(label: controller.status.latestStatus == "maybe" ? "Uncertain" : "Distracted", elapsedMilliseconds: distractedTime, precision: timerPillPrecision, active: controller.status.latestStatus == "unproductive", paused: isTrackingPaused, isFrozen: areTimerPillsFrozen, animateDigits: shouldAnimateTimerPills, color: statusColor(controller.status.latestStatus), hovered: controller.hoveredPill == 1)
               .position(x: notchLeft + controller.geometry.notchWidth + notchGap + pillWidth / 2, y: controller.geometry.menuBarHeight / 2)
           } else {
-            RingTimerPill(label: "Focused", elapsedMilliseconds: productiveTime, share: focusedShare, precision: timerPillPrecision, active: controller.status.latestStatus == "productive", alert: false, paused: isTrackingPaused, isFrozen: areTimerPillsFrozen, animateDigits: shouldAnimateTimerPills, style: style, menuBarIsDark: controller.menuBarIsDark, hovered: controller.hoveredPill == 0)
-              .position(x: notchLeft - notchGap - pillWidth / 2, y: controller.geometry.menuBarHeight / 2)
+            let focused = { (fit: RingPillFit) in
+              RingTimerPill(label: "Focused", elapsedMilliseconds: productiveTime, share: focusedShare, precision: timerPillPrecision, active: controller.status.latestStatus == "productive", alert: false, paused: isTrackingPaused, isFrozen: areTimerPillsFrozen, animateDigits: shouldAnimateTimerPills, style: style, menuBarIsDark: controller.menuBarIsDark, hovered: controller.hoveredPill == 0, fit: fit)
+            }
+            if let room = controller.leftPillRoom {
+              // The frontmost app's menus reach the regular pill (Firefox):
+              // keep ring and time against the notch, or only the ring, or
+              // nothing when the menus run up to the notch.
+              ViewThatFits(in: .horizontal) {
+                focused(.compact)
+                focused(.ringOnly)
+                Color.clear.frame(width: 0, height: pillHeight)
+              }
+              .frame(width: room, height: pillHeight, alignment: .trailing)
+              .position(x: notchLeft - NotchInteractionLayout.compactNotchGap - room / 2, y: controller.geometry.menuBarHeight / 2)
+            } else {
+              focused(.regular)
+                .position(x: notchLeft - notchGap - pillWidth / 2, y: controller.geometry.menuBarHeight / 2)
+            }
             RingTimerPill(label: controller.status.latestStatus == "maybe" ? "Uncertain" : "Distracted", elapsedMilliseconds: distractedTime, share: distractedShare, precision: timerPillPrecision, active: false, alert: controller.status.latestStatus == "unproductive", paused: isTrackingPaused, isFrozen: areTimerPillsFrozen, animateDigits: shouldAnimateTimerPills, style: style, menuBarIsDark: controller.menuBarIsDark, hovered: controller.hoveredPill == 1)
               .position(x: notchLeft + controller.geometry.notchWidth + notchGap + pillWidth / 2, y: controller.geometry.menuBarHeight / 2)
           }
