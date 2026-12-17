@@ -35,7 +35,7 @@
         
         // Get both workspace and distributed notification centers
         NSNotificationCenter *workspaceCenter = [[NSWorkspace sharedWorkspace] notificationCenter];
-        NSNotificationCenter *distributedCenter = [NSDistributedNotificationCenter defaultCenter];
+        NSDistributedNotificationCenter *distributedCenter = [NSDistributedNotificationCenter defaultCenter];
         
         // Subscriptions:
         // Workspace notifications (sleep/wake)
@@ -49,16 +49,21 @@
                                name:NSWorkspaceDidWakeNotification
                              object:nil];
 
-        // Screen lock/unlock notifications (using distributed notifications)
+        // Screen lock/unlock notifications (using distributed notifications).
+        // AppKit holds distributed notifications back while the app is not
+        // active, which Tempo almost never is, so an unlock could arrive only
+        // when Tempo's window was next opened. Deliver them right away.
         [distributedCenter addObserver:self
                             selector:@selector(receiveScreenLockNotification:)
                                 name:@"com.apple.screenIsLocked"
-                              object:nil];
-        
+                              object:nil
+                  suspensionBehavior:NSNotificationSuspensionBehaviorDeliverImmediately];
+
         [distributedCenter addObserver:self
                             selector:@selector(receiveScreenUnlockNotification:)
                                 name:@"com.apple.screenIsUnlocked"
-                              object:nil];
+                              object:nil
+                  suspensionBehavior:NSNotificationSuspensionBehaviorDeliverImmediately];
 
         MyLog(@"🔧 DEBUG: Initialized observers for sleep/wake and lock/unlock events in SleepAndLockObserver");
     }

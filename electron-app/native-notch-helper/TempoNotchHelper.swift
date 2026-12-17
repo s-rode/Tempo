@@ -1226,6 +1226,28 @@ private struct NativeClockTimerText: View {
   }
 }
 
+/**
+ Two bars in place of the ring or dot while Tempo is not counting (a manual
+ or calendar pause, a locked screen, sleep, or the moment of resuming), so a
+ frozen time in the menu bar is never mistaken for a running one.
+ */
+struct PauseGlyph: View {
+  let color: Color
+  var size: CGFloat = 12
+
+  var body: some View {
+    HStack(spacing: size * 0.2) {
+      RoundedRectangle(cornerRadius: size * 0.1, style: .continuous)
+        .frame(width: size * 0.26, height: size * 0.78)
+      RoundedRectangle(cornerRadius: size * 0.1, style: .continuous)
+        .frame(width: size * 0.26, height: size * 0.78)
+    }
+    .foregroundStyle(color)
+    .frame(width: size, height: size)
+    .accessibilityHidden(true)
+  }
+}
+
 struct TimerPill: View {
   let label: String
   let elapsedMilliseconds: Double
@@ -1248,9 +1270,13 @@ struct TimerPill: View {
 
   var body: some View {
     HStack(spacing: 4) {
-      Circle()
-        .fill(paused ? Color.white.opacity(0.28) : active ? color : Color.white.opacity(0.30))
-        .frame(width: 6, height: 6)
+      if paused {
+        PauseGlyph(color: Color.white.opacity(0.85), size: 8)
+      } else {
+        Circle()
+          .fill(active ? color : Color.white.opacity(0.30))
+          .frame(width: 6, height: 6)
+      }
       NativeClockTimerText(identity: label, text: text, value: displayValue, precision: precision, isFrozen: isFrozen, animationsEnabled: animateDigits)
     }
     .foregroundStyle(paused ? Color.white.opacity(0.50) : active ? .white : Color.white.opacity(0.70))
@@ -1309,15 +1335,19 @@ struct RingTimerPill: View {
   var body: some View {
     let ring = showsAlert ? distractionRed : foreground
     HStack(spacing: 5) {
-      ZStack {
-        Circle()
-          .stroke(ring.opacity(showsAlert ? 0.38 : 0.30), lineWidth: 1.8)
-        Circle()
-          .trim(from: 0, to: CGFloat(min(1, max(0, share))))
-          .stroke(ring.opacity(paused ? 0.45 : active || showsAlert ? 1 : 0.62), style: StrokeStyle(lineWidth: 1.8, lineCap: .butt))
-          .rotationEffect(.degrees(-90))
+      if paused {
+        PauseGlyph(color: foreground.opacity(0.9))
+      } else {
+        ZStack {
+          Circle()
+            .stroke(ring.opacity(showsAlert ? 0.38 : 0.30), lineWidth: 1.8)
+          Circle()
+            .trim(from: 0, to: CGFloat(min(1, max(0, share))))
+            .stroke(ring.opacity(active || showsAlert ? 1 : 0.62), style: StrokeStyle(lineWidth: 1.8, lineCap: .butt))
+            .rotationEffect(.degrees(-90))
+        }
+        .frame(width: 12, height: 12)
       }
-      .frame(width: 12, height: 12)
       NativeClockTimerText(identity: label, text: text, value: displayValue, precision: precision, isFrozen: isFrozen, animationsEnabled: animateDigits)
     }
     .foregroundStyle(paused ? foreground.opacity(0.5) : active || showsAlert ? foreground : foreground.opacity(0.62))
@@ -1737,6 +1767,13 @@ struct NotchRootView: View {
   private var isManualPause: Bool {
     (controller.status.suspensionReasons ?? []).contains("manual_pause")
   }
+  /// Tempo is not counting right now: paused by hand or for a calendar event,
+  /// or frozen by a locked screen or sleep. A scheduled break keeps its look.
+  private var isTrackingPaused: Bool {
+    let pauseReasons: Set<String> = ["manual_pause", "calendar_event", "screen_locked", "system_sleep", "awaiting_system_resume"]
+    return controller.status.trackingState == "paused" ||
+      !pauseReasons.isDisjoint(with: controller.status.suspensionReasons ?? [])
+  }
   private var pauseRemaining: String? {
     guard isManualPause, let until = controller.status.pausedUntilMs else { return nil }
     return format(max(0, until - controller.now.timeIntervalSince1970 * 1000))
@@ -1889,14 +1926,14 @@ struct NotchRootView: View {
         }
         Group {
           if style == .classic {
-            TimerPill(label: "Focused", elapsedMilliseconds: productiveTime, precision: timerPillPrecision, active: controller.status.latestStatus == "productive", paused: isManualPause, isFrozen: areTimerPillsFrozen, animateDigits: shouldAnimateTimerPills, color: .green, hovered: controller.hoveredPill == 0)
+            TimerPill(label: "Focused", elapsedMilliseconds: productiveTime, precision: timerPillPrecision, active: controller.status.latestStatus == "productive", paused: isTrackingPaused, isFrozen: areTimerPillsFrozen, animateDigits: shouldAnimateTimerPills, color: .green, hovered: controller.hoveredPill == 0)
               .position(x: notchLeft - notchGap - pillWidth / 2, y: controller.geometry.menuBarHeight / 2)
-            TimerPill(label: controller.status.latestStatus == "maybe" ? "Uncertain" : "Distracted", elapsedMilliseconds: distractedTime, precision: timerPillPrecision, active: controller.status.latestStatus == "unproductive", paused: isManualPause, isFrozen: areTimerPillsFrozen, animateDigits: shouldAnimateTimerPills, color: statusColor(controller.status.latestStatus), hovered: controller.hoveredPill == 1)
+            TimerPill(label: controller.status.latestStatus == "maybe" ? "Uncertain" : "Distracted", elapsedMilliseconds: distractedTime, precision: timerPillPrecision, active: controller.status.latestStatus == "unproductive", paused: isTrackingPaused, isFrozen: areTimerPillsFrozen, animateDigits: shouldAnimateTimerPills, color: statusColor(controller.status.latestStatus), hovered: controller.hoveredPill == 1)
               .position(x: notchLeft + controller.geometry.notchWidth + notchGap + pillWidth / 2, y: controller.geometry.menuBarHeight / 2)
           } else {
-            RingTimerPill(label: "Focused", elapsedMilliseconds: productiveTime, share: focusedShare, precision: timerPillPrecision, active: controller.status.latestStatus == "productive", alert: false, paused: isManualPause, isFrozen: areTimerPillsFrozen, animateDigits: shouldAnimateTimerPills, style: style, menuBarIsDark: controller.menuBarIsDark, hovered: controller.hoveredPill == 0)
+            RingTimerPill(label: "Focused", elapsedMilliseconds: productiveTime, share: focusedShare, precision: timerPillPrecision, active: controller.status.latestStatus == "productive", alert: false, paused: isTrackingPaused, isFrozen: areTimerPillsFrozen, animateDigits: shouldAnimateTimerPills, style: style, menuBarIsDark: controller.menuBarIsDark, hovered: controller.hoveredPill == 0)
               .position(x: notchLeft - notchGap - pillWidth / 2, y: controller.geometry.menuBarHeight / 2)
-            RingTimerPill(label: controller.status.latestStatus == "maybe" ? "Uncertain" : "Distracted", elapsedMilliseconds: distractedTime, share: distractedShare, precision: timerPillPrecision, active: false, alert: controller.status.latestStatus == "unproductive", paused: isManualPause, isFrozen: areTimerPillsFrozen, animateDigits: shouldAnimateTimerPills, style: style, menuBarIsDark: controller.menuBarIsDark, hovered: controller.hoveredPill == 1)
+            RingTimerPill(label: controller.status.latestStatus == "maybe" ? "Uncertain" : "Distracted", elapsedMilliseconds: distractedTime, share: distractedShare, precision: timerPillPrecision, active: false, alert: controller.status.latestStatus == "unproductive", paused: isTrackingPaused, isFrozen: areTimerPillsFrozen, animateDigits: shouldAnimateTimerPills, style: style, menuBarIsDark: controller.menuBarIsDark, hovered: controller.hoveredPill == 1)
               .position(x: notchLeft + controller.geometry.notchWidth + notchGap + pillWidth / 2, y: controller.geometry.menuBarHeight / 2)
           }
         }
