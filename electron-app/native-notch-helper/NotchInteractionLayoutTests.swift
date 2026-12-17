@@ -55,6 +55,32 @@ struct NotchInteractionLayoutTests {
         }
       }
     }
+    // Long menus (Firefox) shrink the left timer instead of covering them.
+    let notchLeft: CGFloat = (520 - 185) / 2
+    expect(NotchInteractionLayout.leftPillRoom(menuMaxX: nil, notchLeft: notchLeft, pillWidth: 78, notchGap: 8) == nil,
+           "unknown menus keep the regular pill")
+    expect(NotchInteractionLayout.leftPillRoom(menuMaxX: notchLeft - 86, notchLeft: notchLeft, pillWidth: 78, notchGap: 8) == nil,
+           "menus that end before the pill keep the regular pill")
+    expect(NotchInteractionLayout.leftPillRoom(menuMaxX: notchLeft - 50, notchLeft: notchLeft, pillWidth: 78, notchGap: 8) == 46,
+           "menus reaching the pill leave the room up to the compact gap")
+    expect(NotchInteractionLayout.leftPillRoom(menuMaxX: notchLeft + 20, notchLeft: notchLeft, pillWidth: 78, notchGap: 8) == 0,
+           "menus up to the notch leave no room")
+    for flipped in [false, true] {
+      let compact = NotchInteractionLayout(
+        panelWidth: 520, panelHeight: 194, notchWidth: 185, menuBarHeight: 32,
+        pillWidth: 78, notchGap: 8, expandedHeight: 152, leftPillRoom: 46
+      )
+      let regions = compact.interactionRects(expanded: false, isFlipped: flipped)
+      let top: CGFloat = flipped ? 16 : 194 - 16
+      expect(regions.contains { $0.contains(CGPoint(x: notchLeft - 10, y: top)) }, "compact pill activates")
+      expect(!regions.contains { $0.contains(CGPoint(x: notchLeft - 52, y: top)) }, "menu titles pass through")
+      expect(regions.count == 2, "both pills keep their index")
+      let none = NotchInteractionLayout(
+        panelWidth: 520, panelHeight: 194, notchWidth: 185, menuBarHeight: 32,
+        pillWidth: 78, notchGap: 8, expandedHeight: 152, leftPillRoom: 0
+      ).pillRects(isFlipped: flipped)
+      expect(!none[0].contains(CGPoint(x: notchLeft - 2, y: top)), "no room means no left hit region")
+    }
     print("Notch interaction layout tests passed")
   }
 }
