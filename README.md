@@ -12,6 +12,8 @@ A focus tracker for macOS.
 
 <img src="docs/images/tempo-notch-hero.svg" alt="Tempo's focused and distracted timers on either side of the MacBook notch" width="720" />
 
+**[Try it in your browser](https://s-rode.github.io/Tempo/)**
+
 [Features](#features) · [How it works](#how-it-works) · [Technical notes](#technical-notes) · [Setup](#setup) · [Docs](#documentation)
 
 </div>
@@ -174,6 +176,7 @@ The dev app uses its own profile and a test database. `bun run typecheck`, `bun 
 - [Performance](docs/PERFORMANCE.md)
 - [Build and install](docs/BUILDING.md)
 - [Planner](docs/planner.md), [Apple Reminders](docs/apple-reminders.md), [Apple Calendar](docs/apple-calendar.md)
+- [Browser demo](electron-app/demo/README.md): how the web version runs the real app with an in-memory server
 
 ## Credits and license
 
