@@ -57,6 +57,9 @@ export function createHost(ready: Promise<void>) {
   let pipelineReady = false
   let current: ForegroundActivity | null = null
   let lastNotch: Record<string, any> | null = null
+  const appearance = channel<boolean>()
+  // Start with the visitor's own appearance, like a Mac set to Auto.
+  let dark = window.matchMedia('(prefers-color-scheme: dark)').matches
 
   const sendCapture = (activity: ForegroundActivity | { ownerName: 'System Lock' | 'System Unlock'; title: string; type: 'system' }, reason: DemoCapture['details']['captureReason']) => {
     if (!pipelineReady) return
@@ -112,7 +115,9 @@ export function createHost(ready: Promise<void>) {
       scheduledPauseIds: []
     }),
     showNotification: (options) => notifications.emit(options),
-    refreshCurrentActivity() { if (current) sendCapture(current, 'app_switch') }
+    refreshCurrentActivity() { if (current) sendCapture(current, 'app_switch') },
+    isDark: () => dark,
+    onAppearance: appearance.on
   }
 
   return {
@@ -134,7 +139,13 @@ export function createHost(ready: Promise<void>) {
     focusCommand: (command: FocusCommand) => focusCommands.emit(command),
     recategorize: (request: { requestId: string; eventIds: string[]; newCategoryId: string; captureId?: string }) => recategorizeRequests.emit(request),
     onRecategorizeResult: recategorizeResults.on,
-    desktopCommand: (command: DesktopCommand) => desktopCommands.emit(command)
+    desktopCommand: (command: DesktopCommand) => desktopCommands.emit(command),
+    get dark() { return dark },
+    setDark(next: boolean) {
+      if (next === dark) return
+      dark = next
+      appearance.emit(dark)
+    }
   }
 }
 

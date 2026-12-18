@@ -48,6 +48,9 @@ export interface DemoHost {
   calendarStatus(range?: { startMs: number; endMs: number }): CalendarStatus
   showNotification(options: Record<string, any>): void
   refreshCurrentActivity(): void
+  /** The simulated system appearance (System Settings > Appearance). */
+  isDark(): boolean
+  onAppearance(listener: (dark: boolean) => void): () => void
 }
 
 declare global {

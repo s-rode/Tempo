@@ -63,6 +63,8 @@ export function Desktop({ host }: { host: DesktopHost }) {
   const [tab, setTab] = useState(0)
   const [locked, setLocked] = useState(false)
   const [welcome, setWelcome] = useState(true)
+  const [dark, setDark] = useState(host.dark)
+  useEffect(() => host.host.onAppearance(setDark), [host])
   const zCounter = useRef(10)
 
   const focus = useCallback((id: WindowId) => {
@@ -123,7 +125,7 @@ export function Desktop({ host }: { host: DesktopHost }) {
       {scale < 0.62 && (
         <p className="small-screen-note">Tempo is a Mac app, so this demo is laid out like a laptop screen. It works best on a bigger window.</p>
       )}
-      <div className="screen" style={{ width: SCREEN_W, height: SCREEN_H, transform: `scale(${scale})` }}>
+      <div className={dark ? 'screen dark' : 'screen'} style={{ width: SCREEN_W, height: SCREEN_H, transform: `scale(${scale})` }}>
         <div className="wallpaper" />
         <header className="menubar" style={{ height: MENU_H }}>
           <span className="menubar-mark" aria-hidden="true" />
@@ -135,6 +137,15 @@ export function Desktop({ host }: { host: DesktopHost }) {
           <span>Help</span>
           <span className="menubar-spacer" />
           <a className="menubar-link" href={REPO_URL} target="_blank" rel="noreferrer">Tempo on GitHub</a>
+          <button
+            type="button"
+            className="menubar-button menubar-appearance"
+            aria-label={dark ? 'Switch to light appearance' : 'Switch to dark appearance'}
+            title={dark ? 'Light appearance' : 'Dark appearance'}
+            onClick={() => host.setDark(!dark)}
+          >
+            {dark ? <SunGlyph /> : <MoonGlyph />}
+          </button>
           <button type="button" className="menubar-button" onClick={toggleLock}>{locked ? 'Unlock' : 'Lock screen'}</button>
           <span className="menubar-clock">{timeText}</span>
         </header>
@@ -240,6 +251,25 @@ function AppWindow(props: {
 
 const titleFor = (id: WindowId) =>
   id === 'Writer' ? APP_ACTIVITIES.Writer.title : id === 'Code' ? APP_ACTIVITIES.Code.title : id === 'Chat' ? 'Chat' : ''
+
+function SunGlyph() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true">
+      <circle cx="8" cy="8" r="3.2" fill="none" stroke="currentColor" strokeWidth="1.5" />
+      <g stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+        <path d="M8 1.2v1.6M8 13.2v1.6M1.2 8h1.6M13.2 8h1.6M3.2 3.2l1.1 1.1M11.7 11.7l1.1 1.1M3.2 12.8l1.1-1.1M11.7 4.3l1.1-1.1" />
+      </g>
+    </svg>
+  )
+}
+
+function MoonGlyph() {
+  return (
+    <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true">
+      <path d="M13.2 10.1A5.6 5.6 0 0 1 5.9 2.8a5.6 5.6 0 1 0 7.3 7.3Z" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+    </svg>
+  )
+}
 
 function Welcome({ onClose, onTry }: { onClose: () => void; onTry: () => void }) {
   return (

@@ -96,4 +96,26 @@ window.process = { env: { NODE_ENV: 'production' } }
 // The desktop draws a blurred material behind the window, like macOS vibrancy.
 document.documentElement.classList.add('tempo-vibrancy')
 
+// The renderer follows the system appearance ('system' theme), which here is
+// the desktop's appearance switch rather than the visitor's own setting.
+const nativeMatchMedia = window.matchMedia.bind(window)
+const appearanceListeners = new Set<(event: MediaQueryListEvent) => void>()
+host.onAppearance((dark) => {
+  const event = { matches: dark, media: '(prefers-color-scheme: dark)' } as MediaQueryListEvent
+  for (const listener of appearanceListeners) listener(event)
+})
+window.matchMedia = (query: string) => {
+  if (!/prefers-color-scheme:\s*dark/.test(query)) return nativeMatchMedia(query)
+  return {
+    get matches() { return host.isDark() },
+    media: query,
+    onchange: null,
+    addEventListener: (_type: string, listener: (event: MediaQueryListEvent) => void) => appearanceListeners.add(listener),
+    removeEventListener: (_type: string, listener: (event: MediaQueryListEvent) => void) => appearanceListeners.delete(listener),
+    addListener: (listener: (event: MediaQueryListEvent) => void) => appearanceListeners.add(listener),
+    removeListener: (listener: (event: MediaQueryListEvent) => void) => appearanceListeners.delete(listener),
+    dispatchEvent: () => false
+  } as unknown as MediaQueryList
+}
+
 void host.ready.then(() => import('../../../src/renderer/src/main'))

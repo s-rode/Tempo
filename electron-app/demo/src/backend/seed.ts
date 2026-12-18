@@ -233,7 +233,7 @@ export async function seedDemo(): Promise<void> {
   localStorage.setItem('refreshToken', login.refreshToken)
   const userId = login.user.id
   await caller.auth.markOnboardingComplete({ token })
-  await caller.user.updateElectronAppSettings({ token, theme: 'light', lightStyle: 'sage-glass', darkStyle: 'sage-solid', playDistractionSound: false, showDistractionNotifications: false } as any)
+  await caller.user.updateElectronAppSettings({ token, theme: 'system', lightStyle: 'sage-glass', darkStyle: 'sage-solid', playDistractionSound: false, showDistractionNotifications: false } as any)
   await caller.planner.setSource({ token, source: 'planner' })
   // Carry-over normally starts the day the planner is switched on; the sample history is older.
   await UserModel.updateOne({ _id: userId }, { $set: { 'electronAppSettings.plannerSinceDateKey': keyFromDate(dayStart(-HISTORY_DAYS)) } })

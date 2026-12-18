@@ -40,6 +40,7 @@ a { color: inherit; }
 .menubar-link:hover { text-decoration: underline; }
 .menubar-button { border: 0; background: none; padding: 2px 6px; border-radius: 5px; }
 .menubar-button:hover { background: rgba(36, 39, 34, 0.08); }
+.menubar-appearance { display: inline-flex; align-items: center; padding: 3px 5px; }
 .menubar-clock { font-variant-numeric: tabular-nums; }
 
 /* Notch */
@@ -217,6 +218,47 @@ a { color: inherit; }
   position: fixed; top: 8px; left: 8px; right: 8px; z-index: 10; margin: 0; padding: 8px 12px; border-radius: 10px;
   background: rgba(248, 247, 244, 0.92); font-size: 13px; line-height: 1.4; text-align: center;
 }
+
+/* Dark appearance: Claude's neutral greys, as in Tempo's Sage Solid dark style */
+.screen.dark {
+  --paper: #262624;
+  --ink: #faf9f5;
+  --muted: #9c9a92;
+  --hairline: rgba(250, 249, 245, 0.12);
+  color: var(--ink);
+}
+.dark .wallpaper {
+  background:
+    radial-gradient(1200px 700px at 18% 85%, rgba(106, 125, 76, 0.45), transparent 70%),
+    radial-gradient(900px 600px at 85% 10%, rgba(229, 170, 80, 0.14), transparent 70%),
+    linear-gradient(160deg, #2c3128 0%, #22261f 55%, #181b16 100%);
+}
+.dark .menubar { background: rgba(25, 25, 25, 0.55); }
+.dark .menubar-button:hover { background: rgba(250, 249, 245, 0.1); }
+.dark .window { box-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.14), 0 12px 32px rgba(0, 0, 0, 0.4); }
+.dark .window.active { box-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.16), 0 22px 60px rgba(0, 0, 0, 0.55); }
+.dark .titlebar-title { color: #c2c0b6; }
+.dark .light { background: #4a4945; }
+.dark .window-tempo { background: #191919; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.dark .window-browser { background: #232322; }
+.dark .browser-tab:hover { background: rgba(250, 249, 245, 0.06); }
+.dark .browser-tab.active, .dark .browser-address { background: #30302e; }
+.dark .browser-address span { background: #232322; }
+.dark .browser-page, .dark .page-docs { background: #1f1e1d; }
+.dark .page-pdf article { color: #242722; }
+.dark .page-docs pre { background: #2a2a28; }
+.dark .page-docs nav .current { color: #8fb3d6; }
+.dark .mini-chart { border-color: #4a4945; }
+.dark .page-french { background: #1f1e1d; }
+.dark .audio { background: #2a2f38; }
+.dark .page-forum { background: #1a1a19; }
+.dark .post { background: #262624; border-color: #3a3a37; }
+.dark .window-writer { background: #232322; }
+.dark .writer-page { background: #2b2b29; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4); }
+.dark .chat { background: #1f1e1d; }
+.dark .bubble { background: #30302e; }
+.dark .dock { background: rgba(38, 38, 36, 0.5); box-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.14); }
+.dark .welcome { background: rgba(38, 38, 36, 0.92); box-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.14), 0 18px 48px rgba(0, 0, 0, 0.45); }
 
 @media (prefers-reduced-motion: reduce) {
   .notch, .dock-item img { transition: none; }

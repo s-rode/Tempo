@@ -8,8 +8,9 @@ import { Desktop } from './Desktop'
 // A fresh sample account on every visit; nothing is kept between page loads.
 localStorage.clear()
 localStorage.setItem('tempoDesktopPage', 'dashboard')
-// Sage Glass in light mode and Sage Solid in dark mode, as in the README screenshots.
-localStorage.setItem('theme', 'light')
+// Tempo follows the desktop's appearance switch. Sage Glass in light mode and
+// Sage Solid in dark mode, as in the README screenshots.
+localStorage.setItem('theme', 'system')
 localStorage.setItem('lightStyle', 'sage-glass')
 localStorage.setItem('darkStyle', 'sage-solid')
 
