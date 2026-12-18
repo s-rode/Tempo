@@ -19,6 +19,8 @@ export interface DayCalendarActivity {
   state: DayCalendarState
   visits: number
   session: ActivitySessionBlock
+  /** Every stretch merged into this line, so it can be deleted as a whole. */
+  sessions: ActivitySessionBlock[]
 }
 
 export interface DayCalendarSegment {
@@ -211,6 +213,7 @@ const makeBlock = (
         (piece.state !== 'focused' && activity.appName === piece.session.ownerName))
     ) {
       if (activity.session !== piece.session) activity.visits += 1
+      if (!activity.sessions.includes(piece.session)) activity.sessions.push(piece.session)
       activity.endMs = Math.max(activity.endMs, piece.endMs)
       activity.durationMs += piece.durationMs
       activity.session = piece.session
@@ -223,7 +226,8 @@ const makeBlock = (
         appName: piece.session.ownerName,
         state: piece.state,
         visits: 1,
-        session: piece.session
+        session: piece.session,
+        sessions: [piece.session]
       })
     }
   }
@@ -480,6 +484,8 @@ export interface DayCalendarSummaryRow {
   durationMs: number
   /** The longest stretch, so the row can open it in the inspector. */
   session: ActivitySessionBlock
+  /** The stored activity behind the line, for deleting it. */
+  eventIds: string[]
 }
 
 export interface DayCalendarSummaryGroup {
@@ -525,13 +531,16 @@ export const summarizeDayCalendarBlock = (block: DayCalendarBlock): DayCalendarS
         count: number
         durationMs: number
         longest: DayCalendarActivity
+        eventIds: Set<string>
       }
     >()
     for (const activity of block.activities.filter((item) => item.state === state)) {
       const label = summaryName(activity)
       const key = label.toLowerCase()
       const group = groups.get(key)
+      const eventIds = activity.sessions.flatMap((session) => session.eventIds)
       if (group) {
+        for (const id of eventIds) group.eventIds.add(id)
         group.durationMs += activity.durationMs
         group.count += activity.visits
         group.apps.add(activity.appName)
@@ -542,7 +551,8 @@ export const summarizeDayCalendarBlock = (block: DayCalendarBlock): DayCalendarS
           apps: new Set([activity.appName]),
           count: activity.visits,
           durationMs: activity.durationMs,
-          longest: activity
+          longest: activity,
+          eventIds: new Set(eventIds)
         })
       }
     }
@@ -564,7 +574,8 @@ export const summarizeDayCalendarBlock = (block: DayCalendarBlock): DayCalendarS
           .filter(Boolean)
           .join(' · '),
         durationMs: group.durationMs,
-        session: group.longest.session
+        session: group.longest.session,
+        eventIds: [...group.eventIds]
       }
     })
     if (rest.length) {
@@ -582,7 +593,8 @@ export const summarizeDayCalendarBlock = (block: DayCalendarBlock): DayCalendarS
                 .map(([, group]) => group.label)
                 .join(', ') + (rest.length > 3 ? ', …' : ''),
         durationMs: rest.reduce((total, [, group]) => total + group.durationMs, 0),
-        session: longest.session
+        session: longest.session,
+        eventIds: [...new Set(rest.flatMap(([, group]) => [...group.eventIds]))]
       })
     }
     return [{ state, totalMs: rows.reduce((total, row) => total + row.durationMs, 0), rows }]
