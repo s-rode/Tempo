@@ -291,10 +291,6 @@ function Welcome({ onClose, onTry }: { onClose: () => void; onTry: () => void })
         <li>Work in Writer, then open the video tab in the browser.</li>
         <li>Watch the timers by the notch. Stay distracted for a minute and Tempo pulls you back.</li>
       </ol>
-      <p className="welcome-note">
-        Simplified for the web: rules stand in for the local language model, and all data is sample data that
-        stays in this tab.
-      </p>
       <div className="welcome-actions">
         <a href={REPO_URL} target="_blank" rel="noreferrer">View on GitHub</a>
         <button type="button" onClick={onTry}>Open a distraction</button>

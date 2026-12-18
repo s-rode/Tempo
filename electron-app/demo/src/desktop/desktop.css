@@ -202,7 +202,6 @@ a { color: inherit; }
 .welcome p { margin: 10px 0 0; }
 .welcome ol { margin: 8px 0 0; padding-left: 18px; }
 .welcome li { margin: 3px 0; }
-.welcome-note { color: var(--muted); font-size: 12px; }
 .welcome-actions { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; }
 .welcome-actions button { border: 0; border-radius: 8px; background: var(--moss); color: #fff; padding: 6px 12px; font-weight: 600; }
 
