@@ -16,16 +16,29 @@ import {
   displaySegments,
   trackedMs,
   type DayCalendarBlock,
-  type DayCalendarState
+  type DayCalendarState,
+  type DayCalendarSummaryRow
 } from '../lib/dayCalendar'
 import { useAppleCalendar } from '../hooks/useAppleCalendar'
 import { useTimeEntries } from '../hooks/useTimeEntries'
+import { useDeleteActivity } from '../hooks/useDeleteActivity'
 import { calendarPeriod } from '../lib/calendarPeriod'
 import { gruvboxCategoryColor } from '../lib/colors'
 import { cn } from '../lib/utils'
 import { Button } from './ui/button'
 import { Popover, PopoverAnchor, PopoverContent } from './ui/popover'
 import { CalendarLane, type CalendarLaneHandle } from './CalendarLane'
+import { AnchoredMenu, useMenuAnchor } from './planner/AnchoredMenu'
+import { DropdownMenuItem, DropdownMenuShortcut } from './ui/dropdown-menu'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle
+} from './ui/dialog'
+import { Trash2 } from 'lucide-react'
 
 interface DayCalendarTimelineProps {
   date: Date
@@ -80,10 +93,16 @@ function BlockDetails({
   selectedSessionId,
   onSelectSession,
   onEditEntry,
-  onDeleteEntry
+  onDeleteEntry,
+  onRowMenu,
+  onDeleteRow
 }: {
   block: DayCalendarBlock
   kindLabel: string
+  /** Right-click (or the menu key) on a line of activity. */
+  onRowMenu?: (row: DayCalendarSummaryRow, point: { clientX: number; clientY: number }) => void
+  /** ⌫ on a focused line asks to delete it. */
+  onDeleteRow?: (row: DayCalendarSummaryRow) => void
   /** For an entry block: open its editor or delete it. */
   onEditEntry?: () => void
   onDeleteEntry?: () => void
@@ -155,6 +174,29 @@ function BlockDetails({
                   type="button"
                   className={cn(selectedSessionId === row.session.id && 'is-selected')}
                   onClick={() => onSelectSession(row.session)}
+                  onContextMenu={(event) => {
+                    if (!onRowMenu || !row.eventIds.length) return
+                    event.preventDefault()
+                    onRowMenu(row, event)
+                  }}
+                  onKeyDown={(event) => {
+                    if (!row.eventIds.length) return
+                    if (
+                      onRowMenu &&
+                      (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey))
+                    ) {
+                      event.preventDefault()
+                      const box = event.currentTarget.getBoundingClientRect()
+                      onRowMenu(row, { clientX: box.left + 8, clientY: box.top + 12 })
+                    } else if (
+                      onDeleteRow &&
+                      (event.key === 'Backspace' || event.key === 'Delete') &&
+                      event.metaKey
+                    ) {
+                      event.preventDefault()
+                      onDeleteRow(row)
+                    }
+                  }}
                   aria-label={`${row.label}${row.detail ? `, ${row.detail}` : ''}, ${formatDuration(row.durationMs)}. Show details.`}
                 >
                   <span className="tempo-cal-activity-text">
@@ -203,6 +245,16 @@ export default function DayCalendarTimeline({
   onSelectSession
 }: DayCalendarTimelineProps) {
   const [openBlockId, setOpenBlockId] = useState<string | null>(null)
+  // Deleting a line of activity: its right-click menu, then a confirmation.
+  const rowMenu = useMenuAnchor()
+  const [menuRow, setMenuRow] = useState<DayCalendarSummaryRow | null>(null)
+  const [confirmRow, setConfirmRow] = useState<DayCalendarSummaryRow | null>(null)
+  const { remove: deleteActivity, deleting } = useDeleteActivity()
+  const askToDelete = (row: DayCalendarSummaryRow) => {
+    setOpenBlockId(null)
+    // After the menu or popover has closed, so the dialog can take focus.
+    window.setTimeout(() => setConfirmRow(row), 0)
+  }
   const gridRef = useRef<HTMLDivElement>(null)
   const laneRef = useRef<CalendarLaneHandle>(null)
   // A drag across empty time in the Timeline column adds an entry, as in the
@@ -474,6 +526,10 @@ export default function DayCalendarTimeline({
                 align="start"
                 collisionPadding={12}
                 className="tempo-cal-popover w-80 p-0"
+                // A line's right-click menu sits outside the popover; keep the
+                // details open behind it, as a Mac popover does.
+                onFocusOutside={(event) => rowMenu.anchor && event.preventDefault()}
+                onInteractOutside={(event) => rowMenu.anchor && event.preventDefault()}
               >
                 <BlockDetails
                   block={block}
@@ -495,6 +551,11 @@ export default function DayCalendarTimeline({
                     }
                   })()}
                   onSelectSession={onSelectSession}
+                  onRowMenu={(row, point) => {
+                    setMenuRow(row)
+                    rowMenu.openAtPointer({ ...point, preventDefault: () => {} } as never)
+                  }}
+                  onDeleteRow={askToDelete}
                 />
               </PopoverContent>
             </Popover>
@@ -537,6 +598,42 @@ export default function DayCalendarTimeline({
           <div className="tempo-cal-now" style={{ top: y(nowMs) }} aria-hidden="true" />
         )}
       </div>
+      <AnchoredMenu anchor={rowMenu.anchor} onClose={rowMenu.close} className="min-w-[210px]">
+        <DropdownMenuItem onSelect={() => menuRow && askToDelete(menuRow)}>
+          <Trash2 size={14} />
+          Delete Permanently…
+          <DropdownMenuShortcut>⌘⌫</DropdownMenuShortcut>
+        </DropdownMenuItem>
+      </AnchoredMenu>
+      <Dialog open={Boolean(confirmRow)} onOpenChange={(open) => !open && setConfirmRow(null)}>
+        <DialogContent className="sm:max-w-[420px]">
+          <DialogHeader>
+            <DialogTitle>Delete “{confirmRow?.label}” permanently?</DialogTitle>
+            <DialogDescription>
+              Tempo deletes this activity
+              {confirmRow ? ` (${formatDuration(confirmRow.durationMs)})` : ''} with its window
+              titles and everything learned from it. The time stays empty in your Timeline. This
+              cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="ghost" size="sm" autoFocus onClick={() => setConfirmRow(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              size="sm"
+              disabled={deleting}
+              onClick={() => {
+                if (!confirmRow) return
+                deleteActivity(confirmRow.eventIds, () => setConfirmRow(null))
+              }}
+            >
+              Delete
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }
