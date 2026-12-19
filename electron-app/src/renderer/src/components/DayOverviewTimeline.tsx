@@ -142,7 +142,7 @@ export default function DayOverviewTimeline({
   return (
     <TooltipProvider delayDuration={250}>
       <section className="tempo-glass-card tempo-hours" aria-label="Hour by hour">
-        <div className="tempo-hours-heading">
+        <div className="tempo-day-card-heading">
           <h3>Hour by hour</h3>
           <div className="tempo-hours-legend">
             {LEGEND.filter((state) => state !== 'uncertain' || overview.uncertainMs > 0).map(
@@ -163,7 +163,7 @@ export default function DayOverviewTimeline({
             <span style={{ left: '50%' }}>:30</span>
             <span style={{ left: '75%' }}>:45</span>
           </div>
-          <span>Focused</span>
+          <span />
         </div>
         <div
           className={cn('tempo-hours-grid', selectedSessionId && 'has-selection')}
@@ -273,9 +273,6 @@ export default function DayOverviewTimeline({
             )
           })}
         </div>
-        {overview.uncertainMs > 0 && (
-          <p className="tempo-hours-hint">Right-click an amber block to classify it.</p>
-        )}
         <DropdownMenu open={menu !== null} onOpenChange={(open) => !open && setMenu(null)}>
           <DropdownMenuTrigger asChild>
             <span

@@ -10,11 +10,9 @@ import {
 } from '../lib/activitySessions'
 import { generateProcessedEventBlocks } from '../utils/eventProcessing'
 import { trpc } from '../utils/trpc'
-import ActivitiesByCategoryWidget from './ActivitiesByCategoryWidget'
 import CalendarWidget from './CalendarWidget'
 import DaySummaryPanel from './DaySummaryPanel'
 import { DayTaskTime } from './DayTaskTime'
-import TopActivityWidget from './TopActivityWidget'
 import { TodayPlan } from './TodayPlan'
 import { DashboardFocusCard } from './analytics/DashboardFocusCard'
 import { PaneResizeHandle } from './layout/PaneResizeHandle'
@@ -202,6 +200,23 @@ export function DashboardView({
         : [],
     [calendarProcessedEvents, isDayView]
   )
+  // The week inspector uses the same app summary as the day, over the whole
+  // week or the day picked in the week chart.
+  const weekSessions = useMemo(
+    () =>
+      !isDayView && activityWidgetProcessedEvents
+        ? buildActivitySessions(activityWidgetProcessedEvents, { foldBrief: false })
+        : [],
+    [activityWidgetProcessedEvents, isDayView]
+  )
+  const weekInspectorRange = useMemo(() => {
+    if (!selectedDay) return { startDateMs, endDateMs }
+    const start = new Date(selectedDay)
+    start.setHours(0, 0, 0, 0)
+    const end = new Date(start)
+    end.setDate(end.getDate() + 1)
+    return { startDateMs: start.getTime(), endDateMs: end.getTime() }
+  }, [selectedDay, startDateMs, endDateMs])
   const dayTaskTimes = useMemo(
     () => summarizeTaskTime(daySessions, focusTimelineRuns as FocusTimelineRun[] | undefined),
     [daySessions, focusTimelineRuns]
@@ -302,33 +317,22 @@ export function DashboardView({
         {nowActivity}
         {isDayView && <TodayPlan selectedDate={selectedDate} openRequest={todayPlanOpenRequest} />}
         <DashboardFocusCard />
-        {isDayView ? (
-          <DaySummaryPanel
-            dayRange={timelineDayRange}
-            sessions={daySessions}
-            categories={categories || []}
-            selectedSessionId={selectedSessionId}
-            selectedActivityKey={selectedActivityKey}
-            onSelectSession={handleSelectSession}
-            refetchEvents={refetchEvents}
-          />
-        ) : (
-          <>
-            <ActivitiesByCategoryWidget
-              processedEvents={activityWidgetProcessedEvents}
-              isLoadingEvents={isLoadingEvents}
-              refetchEvents={refetchEvents}
-              selectedHour={selectedHour}
-              onHourSelect={handleHourSelect}
-              selectedDay={selectedDay}
-              onDaySelect={handleDaySelect}
-            />
-            <TopActivityWidget
-              processedEvents={activityWidgetProcessedEvents}
-              isLoadingEvents={isLoadingEvents}
-            />
-          </>
-        )}
+        <DaySummaryPanel
+          period={isDayView || selectedDay ? 'day' : 'week'}
+          periodLabel={
+            !isDayView && selectedDay
+              ? selectedDay.toLocaleDateString(undefined, { weekday: 'long' })
+              : undefined
+          }
+          onClearPeriod={!isDayView && selectedDay ? () => handleDaySelect(null) : undefined}
+          dayRange={isDayView ? timelineDayRange : weekInspectorRange}
+          sessions={isDayView ? daySessions : weekSessions}
+          categories={categories || []}
+          selectedSessionId={selectedSessionId}
+          selectedActivityKey={selectedActivityKey}
+          onSelectSession={handleSelectSession}
+          refetchEvents={refetchEvents}
+        />
       </aside>
       <PaneResizeHandle
         ariaLabel="Resize Today inspector and timeline"

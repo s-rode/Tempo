@@ -1,4 +1,4 @@
-import { CalendarDays, Pause, RefreshCw } from 'lucide-react'
+import { CalendarDays, ExternalLink, Pause, RefreshCw } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import type { CalendarEvent } from 'shared/calendar'
 import { useAppleCalendar } from '../hooks/useAppleCalendar'
@@ -91,27 +91,37 @@ export function DayCalendarComparison({
       className="tempo-calendar-comparison"
       aria-label="Calendar and tracked activity comparison"
     >
-      <div className="flex items-center justify-between gap-2">
-        <h3 className="text-sm font-medium">Calendar & tracked</h3>
-        <div className="flex items-center gap-1">
+      <div className="tempo-day-card-heading">
+        <h3 title="Your schedule above, recorded activity below. Calendar time is never counted as tracked time.">
+          Calendar
+        </h3>
+        <span>
+          {events.length
+            ? `${events.length} ${events.length === 1 ? 'event' : 'events'}`
+            : 'No events'}
+        </span>
+        <div className="tempo-day-card-actions">
           <Button
             variant="ghost"
             size="xs"
             disabled={busy}
             aria-label="Refresh calendar events"
+            title="Refresh calendar events"
             onClick={() => void run(() => window.api.refreshAppleCalendar())}
           >
             <RefreshCw size={12} aria-hidden="true" />
           </Button>
-          <Button variant="ghost" size="xs" onClick={() => void window.api.openAppleCalendar()}>
-            Open Calendar
+          <Button
+            variant="ghost"
+            size="xs"
+            aria-label="Open Calendar"
+            title="Open Calendar"
+            onClick={() => void window.api.openAppleCalendar()}
+          >
+            <ExternalLink size={12} aria-hidden="true" />
           </Button>
         </div>
       </div>
-      <p className="mb-3 text-[11px] text-muted-foreground">
-        Your schedule above, recorded activity below. Calendar time is never counted as tracked
-        time.
-      </p>
       {(status.error || loadError || actionError) && (
         <p role="status" className="mb-2 text-xs text-destructive">
           {actionError ||
@@ -158,7 +168,7 @@ export function DayCalendarComparison({
         </div>
       </div>
       <div className="tempo-calendar-lane">
-        <span className="tempo-calendar-lane-label">Calendar</span>
+        <span className="tempo-calendar-lane-label">Planned</span>
         <div
           className="tempo-calendar-lane-body"
           style={{ height: lanes * 27 }}
@@ -185,7 +195,7 @@ export function DayCalendarComparison({
               {event.title}
             </button>
           ))}
-          {!packed.length && <span className="tempo-calendar-no-events">No timed events</span>}
+          {!packed.length && <span className="tempo-calendar-no-events">Nothing scheduled</span>}
         </div>
       </div>
       <div className="tempo-calendar-lane">
@@ -212,43 +222,40 @@ export function DayCalendarComparison({
           )}
         </div>
       </div>
-      <div className="tempo-calendar-agenda" aria-label="Calendar event list">
-        {(showAll ? events : events.slice(0, 3)).map((event) => (
-          <button
-            key={event.id}
-            type="button"
-            className="tempo-calendar-agenda-row"
-            onClick={() => setSelectedId(selectedId === event.id ? null : event.id)}
-            aria-pressed={selectedId === event.id}
-          >
-            <time>{rangeLabel(event)}</time>
-            <span
-              className="tempo-calendar-color"
-              style={{ background: calendarFor(event)?.color }}
-              aria-hidden="true"
-            />
-            <span className="tempo-calendar-agenda-title">{event.title}</span>
-            {status.scheduledPauseIds.includes(event.id) && (
-              <Pause size={11} aria-label="Tracking pause scheduled" />
-            )}
-          </button>
-        ))}
-        {events.length > 3 && (
-          <button
-            type="button"
-            className="tempo-calendar-show-more"
-            aria-expanded={showAll}
-            onClick={() => setShowAll(!showAll)}
-          >
-            {showAll ? 'Show fewer events' : `Show ${events.length - 3} more events`}
-          </button>
-        )}
-        {!events.length && (
-          <p className="text-xs text-muted-foreground">
-            No events in the selected calendars for this day.
-          </p>
-        )}
-      </div>
+      {events.length > 0 && (
+        <div className="tempo-calendar-agenda" aria-label="Calendar event list">
+          {(showAll ? events : events.slice(0, 3)).map((event) => (
+            <button
+              key={event.id}
+              type="button"
+              className="tempo-calendar-agenda-row"
+              onClick={() => setSelectedId(selectedId === event.id ? null : event.id)}
+              aria-pressed={selectedId === event.id}
+            >
+              <time>{rangeLabel(event)}</time>
+              <span
+                className="tempo-calendar-color"
+                style={{ background: calendarFor(event)?.color }}
+                aria-hidden="true"
+              />
+              <span className="tempo-calendar-agenda-title">{event.title}</span>
+              {status.scheduledPauseIds.includes(event.id) && (
+                <Pause size={11} aria-label="Tracking pause scheduled" />
+              )}
+            </button>
+          ))}
+          {events.length > 3 && (
+            <button
+              type="button"
+              className="tempo-calendar-show-more"
+              aria-expanded={showAll}
+              onClick={() => setShowAll(!showAll)}
+            >
+              {showAll ? 'Show fewer events' : `Show ${events.length - 3} more events`}
+            </button>
+          )}
+        </div>
+      )}
       {selected && (
         <section
           className="tempo-calendar-event-detail"
