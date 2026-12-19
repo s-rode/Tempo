@@ -89,8 +89,8 @@ export function DayTaskTime({ date, tasks }: DayTaskTimeProps): ReactElement | n
   const doneCount = rows.filter((row) => row.planned?.completedAtMs).length
 
   return (
-    <section className="planner-day-tasks" aria-label="Time per task">
-      <div className="planner-day-tasks-header">
+    <section className="tempo-glass-card planner-day-tasks" aria-label="Time per task">
+      <div className="tempo-day-card-heading">
         <h3>Tasks</h3>
         <span>
           {rows.length} {rows.length === 1 ? 'task' : 'tasks'}

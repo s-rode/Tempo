@@ -385,10 +385,7 @@
 /* Summary card */
 .tempo-dayhero {
   overflow: hidden;
-  padding: 16px 18px;
-  background:
-    radial-gradient(110% 150% at 0% 0%, var(--day-focused-soft), transparent 55%),
-    linear-gradient(180deg, var(--insight-card-top), var(--insight-card-bottom));
+  padding: 14px 16px;
 }
 .tempo-dayhero-top {
   display: flex;
@@ -495,24 +492,39 @@
 
 /* Hour grid: one local hour per row.  Each row is a recessed track holding
    the hour's activity as pills; an empty track is time without activity. */
+/* Every card in the Hours view opens with the same heading line: a title,
+   a quiet count beside it, and controls or a legend at the far end. */
+.tempo-day-card-heading {
+  display: flex;
+  min-height: 22px;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.tempo-day-card-heading h3 {
+  font-size: 13px;
+  font-weight: 600;
+}
+.tempo-day-card-heading > span {
+  color: hsl(var(--muted-foreground));
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.tempo-day-card-actions,
+.tempo-hours-legend {
+  margin-left: auto;
+}
+.tempo-day-card-actions {
+  display: flex;
+  gap: 2px;
+  margin-right: -6px;
+}
 .tempo-hours {
   display: flex;
   min-height: 0;
   flex: 0 1 auto !important;
   flex-direction: column;
-  padding: 14px 16px 14px 12px;
-}
-.tempo-hours-heading {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 10px;
-  padding-left: 52px;
-}
-.tempo-hours-heading h3 {
-  font-size: 13px;
-  font-weight: 600;
+  padding: 14px 16px;
 }
 .tempo-hours-legend {
   display: flex;
@@ -528,7 +540,7 @@
 .tempo-hours-ruler,
 .tempo-hours-row {
   display: grid;
-  grid-template-columns: 42px minmax(0, 1fr) 48px;
+  grid-template-columns: 50px minmax(0, 1fr) 48px;
   gap: 10px;
 }
 .tempo-hours-ruler {
@@ -656,12 +668,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.tempo-hours-hint {
-  margin-top: 10px;
-  padding-left: 52px;
-  color: hsl(var(--muted-foreground));
-  font-size: 11px;
-}
 .tempo-hours-tip-row {
   display: flex;
   align-items: center;
@@ -684,7 +690,7 @@
   margin: 0;
   border: 0;
   border-radius: 14px;
-  padding: 14px 16px;
+  padding: 12px 16px 10px;
   background: linear-gradient(180deg, var(--insight-card-top), var(--insight-card-bottom));
   box-shadow:
     inset 0 1px 0 var(--glass-rim),
@@ -709,6 +715,45 @@
 }
 .tempo-day-scroll .tempo-calendar-recording.is-uncertain {
   background: var(--day-uncertain);
+}
+
+/* Calendar lanes line up with the hour grid below: same label column. */
+.tempo-day-scroll .tempo-calendar-ruler,
+.tempo-day-scroll .tempo-calendar-lane {
+  grid-template-columns: 50px minmax(0, 1fr) 48px;
+  gap: 10px;
+}
+.tempo-day-scroll .tempo-calendar-ruler {
+  height: 16px;
+}
+.tempo-day-scroll .tempo-calendar-lane-label {
+  align-self: center;
+  padding-top: 0;
+  font-size: 11px;
+  text-align: right;
+}
+.tempo-day-scroll .tempo-calendar-lane:last-of-type {
+  margin-bottom: 0;
+}
+.tempo-day-scroll .tempo-calendar-agenda {
+  margin-top: 8px;
+  border-top: 1px solid var(--day-hairline);
+  padding-top: 6px;
+  padding-left: 56px;
+}
+
+/* Time per task, as the last card of the Hours view. */
+.tempo-day-scroll .planner-day-tasks {
+  margin: 0;
+  border-radius: 14px;
+  padding: 14px 16px 6px;
+}
+.tempo-day-scroll .planner-day-tasks .tempo-day-card-heading {
+  margin-bottom: 4px;
+}
+.tempo-day-scroll .planner-day-task {
+  padding: 9px 0;
+  border-top-color: var(--day-hairline);
 }
 
 /* Narrow day pane: the stats wrap under the headline and rows shed detail. */
@@ -1450,4 +1495,19 @@
   gap: 6px;
   border-top: 1px solid var(--day-hairline);
   padding-top: 8px;
+}
+
+/* The week inspector names the day picked in the week chart. */
+.tempo-inspector-scope {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 2px;
+  color: hsl(var(--muted-foreground));
+  font-size: 12px;
+}
+.tempo-inspector-scope strong {
+  color: hsl(var(--foreground));
+  font-weight: 600;
 }

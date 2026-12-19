@@ -272,7 +272,6 @@ const CalendarWidget = ({
             />
           ) : overview ? (
             <>
-              {dayTaskSummary}
               <DayHero overview={overview} />
               <DayOverviewTimeline
                 overview={overview}
@@ -283,6 +282,7 @@ const CalendarWidget = ({
                 categories={categories}
                 refetchEvents={refetchEvents}
               />
+              {dayTaskSummary}
             </>
           ) : null}
         </div>
