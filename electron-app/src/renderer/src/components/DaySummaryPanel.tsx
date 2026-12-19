@@ -26,6 +26,11 @@ import { gruvboxCategoryColor } from '../lib/colors'
 import { timeEntryIdOf } from '../lib/dayCalendar'
 
 interface DaySummaryPanelProps {
+  /** A week lists apps by the days they were used instead of by clock time. */
+  period?: 'day' | 'week'
+  /** Names a single day picked inside the week, with a way back to the week. */
+  periodLabel?: string
+  onClearPeriod?: () => void
   dayRange: { startDateMs: number; endDateMs: number }
   sessions: ActivitySessionBlock[]
   categories: Category[]
@@ -37,6 +42,16 @@ interface DaySummaryPanelProps {
 
 const timeRange = (session: Pick<ActivitySessionBlock, 'startTime' | 'endTime'>): string =>
   `${session.startTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}–${session.endTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+
+const dayCount = (source: Pick<DayActivitySummary, 'sessions'>): number =>
+  new Set(source.sessions.map((session) => session.startTime.toDateString())).size
+
+const weekSpan = (source: DayActivitySummary): string => {
+  const days = dayCount(source)
+  return days === 1
+    ? source.startTime.toLocaleDateString(undefined, { weekday: 'long' })
+    : `${days} days`
+}
 
 const sourceRepresentative = (source: DayActivitySummary): ActivitySessionBlock =>
   [...source.sessions].sort((left, right) => right.endTime.getTime() - left.endTime.getTime())[0]
@@ -95,6 +110,9 @@ function StateBreakdown({ source }: { source: DayActivitySummary }): ReactElemen
 }
 
 export default function DaySummaryPanel({
+  period = 'day',
+  periodLabel,
+  onClearPeriod,
   dayRange,
   sessions,
   categories,
@@ -169,8 +187,22 @@ export default function DaySummaryPanel({
         ? { className: 'is-distracted', label: 'Distracted', Icon: TriangleAlert }
         : { className: 'is-uncertain', label: 'Uncertain', Icon: Clock3 }
 
+  const spanOf = period === 'week' ? weekSpan : timeRange
+
   return (
     <>
+      {periodLabel && (
+        <div className="tempo-inspector-scope">
+          <span>
+            Showing <strong>{periodLabel}</strong>
+          </span>
+          {onClearPeriod && (
+            <Button variant="ghost" size="xs" className="text-xs" onClick={onClearPeriod}>
+              Show Whole Week
+            </Button>
+          )}
+        </div>
+      )}
       {categoryTotals.length > 0 && (
         <section
           className="tempo-glass-card tempo-inspector-card"
@@ -233,7 +265,7 @@ export default function DaySummaryPanel({
                   <NativeAppIcon appName={source.ownerName} size={22} />
                   <span className="min-w-0 flex-1">
                     <span className="tempo-app-name">{source.label}</span>
-                    <span className="tempo-app-subtitle">{timeRange(source)}</span>
+                    <span className="tempo-app-subtitle">{spanOf(source)}</span>
                   </span>
                   <span className="tempo-app-duration">
                     <time>{formatDuration(source.totalDurationMs)}</time>
@@ -268,7 +300,7 @@ export default function DaySummaryPanel({
               <div className="min-w-0 flex-1">
                 <p className="truncate text-[13px] font-semibold">{selectedSource.label}</p>
                 <p className="truncate text-[11px] tabular-nums text-muted-foreground">
-                  {timeRange(selectedSource)} ·{' '}
+                  {spanOf(selectedSource)} ·{' '}
                   {selectedSource.sessions.length === 1
                     ? '1 activity'
                     : `${selectedSource.sessions.length} activities`}
@@ -303,6 +335,8 @@ export default function DaySummaryPanel({
                   {inspectedState.label}
                 </span>
                 <span className="text-[11px] tabular-nums text-muted-foreground">
+                  {period === 'week' &&
+                    `${sessionForInspector.startTime.toLocaleDateString(undefined, { weekday: 'short' })} `}
                   {timeRange(sessionForInspector)} ·{' '}
                   {formatDuration(sessionForInspector.activeDurationMs)}
                 </span>
