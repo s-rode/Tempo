@@ -1025,6 +1025,24 @@ export function MainAppContent() {
     })
   }, [])
 
+  // Also sends the notch its status, so it has to stay mounted on every page.
+  const nowActivity = (
+    <DistractionStatusBar
+      activeWindow={activeWindow}
+      onOpenMiniTimerClick={handleOpenMiniTimer}
+      isMiniTimerVisible={isMiniTimerVisible}
+      onOpenRecategorizeDialog={openRecategorizeDialog}
+      onSettingsClick={() => setActivePage('settings')}
+      isSettingsOpen={false}
+      focusRuntime={focusRuntime}
+      systemSuspension={systemSuspension}
+      localPause={notchPause}
+      onResumeTracking={handleResumeTrackingAfterSystemSleep}
+      onOpenFocusControls={() => setFocusOpenRequest((request) => request + 1)}
+      isResumingTracking={isSystemResumePending}
+    />
+  )
+
   return (
     <div className="tempo-shell h-full flex min-h-0 overflow-hidden">
       {!sidebarCollapsed && (
@@ -1082,45 +1100,18 @@ export function MainAppContent() {
           <DashboardView
             todayPlanOpenRequest={todayPlanOpenRequest}
             dayCommand={dayCommand}
-            nowActivity={
-              <DistractionStatusBar
-                activeWindow={activeWindow}
-                onOpenMiniTimerClick={handleOpenMiniTimer}
-                isMiniTimerVisible={isMiniTimerVisible}
-                onOpenRecategorizeDialog={openRecategorizeDialog}
-                onSettingsClick={() => setActivePage('settings')}
-                isSettingsOpen={false}
-                focusRuntime={focusRuntime}
-                systemSuspension={systemSuspension}
-                localPause={notchPause}
-                onResumeTracking={handleResumeTrackingAfterSystemSleep}
-                onOpenFocusControls={() => setFocusOpenRequest((request) => request + 1)}
-                isResumingTracking={isSystemResumePending}
-              />
-            }
+            nowActivity={nowActivity}
           />
         )}
         {activePage === 'plan' && (
           <PlanPage
             runtime={focusRuntime}
             onOpenSettings={() => setActivePage('settings')}
-            nowActivity={
-              <DistractionStatusBar
-                activeWindow={activeWindow}
-                onOpenMiniTimerClick={handleOpenMiniTimer}
-                isMiniTimerVisible={isMiniTimerVisible}
-                onOpenRecategorizeDialog={openRecategorizeDialog}
-                onSettingsClick={() => setActivePage('settings')}
-                isSettingsOpen={false}
-                focusRuntime={focusRuntime}
-                systemSuspension={systemSuspension}
-                localPause={notchPause}
-                onResumeTracking={handleResumeTrackingAfterSystemSleep}
-                onOpenFocusControls={() => setFocusOpenRequest((request) => request + 1)}
-                isResumingTracking={isSystemResumePending}
-              />
-            }
+            nowActivity={nowActivity}
           />
+        )}
+        {(activePage === 'analysis' || activePage === 'settings') && (
+          <div hidden>{nowActivity}</div>
         )}
         {activePage === 'analysis' && <AnalysisPage onOpenPlan={() => setActivePage('plan')} />}
         {activePage === 'settings' && (
