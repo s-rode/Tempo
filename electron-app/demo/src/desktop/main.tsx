@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client'
 import { seedDemo } from '../backend/seed'
 import { createHost } from './host'
 import { Desktop } from './Desktop'
+import { PhonePage } from './PhonePage'
 
 // A fresh sample account on every visit; nothing is kept between page loads.
 localStorage.clear()
@@ -19,8 +20,15 @@ const ready = new Promise<void>((resolve) => (markReady = resolve))
 const desktop = createHost(ready)
 window.tempoDemo = desktop.host
 
-createRoot(document.getElementById('root')!).render(<Desktop host={desktop} />)
+const root = createRoot(document.getElementById('root')!)
 
-seedDemo()
-  .catch((error) => console.error('Demo data could not be created', error))
-  .finally(markReady)
+const openDesktop = () => {
+  root.render(<Desktop host={desktop} />)
+  seedDemo()
+    .catch((error) => console.error('Demo data could not be created', error))
+    .finally(markReady)
+}
+
+const isPhone = Math.min(window.innerWidth, window.innerHeight) < 500 && window.matchMedia('(pointer: coarse)').matches
+if (isPhone) root.render(<PhonePage onOpenDesktop={openDesktop} />)
+else openDesktop()

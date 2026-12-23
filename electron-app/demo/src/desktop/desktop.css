@@ -309,3 +309,25 @@ a { color: inherit; }
   .notch, .dock-item img { transition: none; }
   .intro-backdrop, .caption { animation: none; }
 }
+
+/* Phones: a readable page instead of a tiny desktop */
+html.phone, html.phone body, html.phone #root { height: auto; overflow: visible; background: #f8f7f4; }
+.phone-page { max-width: 560px; margin: 0 auto; padding: 28px 20px 40px; font-size: 16px; line-height: 1.5; }
+.phone-page .intro-head img { width: 72px; height: 72px; }
+.phone-page .intro-head p { font-size: 16px; }
+.phone-page .intro-lead { font-size: 18px; }
+.phone-page .intro-story { grid-template-columns: 1fr; gap: 24px; }
+.phone-page .intro-story li { font-size: 16px; }
+.phone-page .intro-story li > strong { font-size: 17px; }
+.phone-page h2 { margin: 40px 0 0; font-size: 22px; }
+.phone-page figure { margin: 22px 0 0; }
+.phone-page figcaption span { color: var(--muted); }
+.phone-shot { display: block; width: 100%; margin-bottom: 10px; border-radius: 12px; border: 1px solid var(--hairline); }
+.phone-links { display: flex; flex-direction: column; gap: 10px; margin-top: 36px; }
+.phone-links a, .phone-links button { min-height: 48px; display: flex; align-items: center; justify-content: center; border: 0; border-radius: 11px; font-size: 16px; font-weight: 600; text-decoration: none; background: rgba(120, 125, 110, 0.18); }
+.phone-links a { background: var(--moss); color: #fff; }
+.phone-note { margin: 14px 0 0; font-size: 14px; color: var(--muted); text-align: center; }
+@media (prefers-color-scheme: dark) {
+  html.phone, html.phone body, html.phone #root { background: #191919; }
+  html.phone { --ink: #faf9f5; --muted: #a8a69d; --hairline: rgba(250, 249, 245, 0.14); }
+}
