@@ -1,63 +1,75 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 242" width="800" height="242" role="img" aria-labelledby="t d" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', Arial, sans-serif">
-  <title id="t">Tempo's notch timers</title>
-  <desc id="d">Illustration of the expanded notch panel with the current activity, its category and session controls.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 234" width="800" height="234" role="img" aria-labelledby="t d" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', Arial, sans-serif">
+  <title id="t">Tempo's open notch</title>
+  <desc id="d">Illustration of the open notch during a focus session, with the task, the time left, the current activity, its category and session controls.</desc>
   <defs>
     <linearGradient id="wall" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#c7d7f5"/>
       <stop offset="0.55" stop-color="#dfd3f2"/>
       <stop offset="1" stop-color="#f6d9d2"/>
     </linearGradient>
-    <clipPath id="screenB"><rect x="20" y="146" width="760" height="194" rx="14"/></clipPath>
+    <clipPath id="screen"><rect x="20" y="8" width="760" height="194" rx="14"/></clipPath>
     <filter id="shadow" x="-10%" y="-10%" width="120%" height="140%">
-      <feDropShadow dx="0" dy="3" stdDeviation="6" flood-color="#000" flood-opacity="0.28"/>
+      <feDropShadow dx="0" dy="2" stdDeviation="5" flood-color="#000" flood-opacity="0.2"/>
     </filter>
   </defs>
-
-  <g transform="translate(0,-130)">
-  <!-- Expanded -->
-  <g clip-path="url(#screenB)">
-    <rect x="20" y="146" width="760" height="194" fill="url(#wall)"/>
-    <rect x="20" y="146" width="760" height="33" fill="#ffffff" fill-opacity="0.55"/>
-    <g font-size="13" fill="#1f2430">
-      <text x="40" y="168" font-weight="700">Code</text>
-      <text x="86" y="168">File</text>
-      <text x="760" y="168" text-anchor="end">Fri 10:42</text>
+  <g clip-path="url(#screen)">
+    <rect x="20" y="8" width="760" height="194" fill="url(#wall)"/>
+    <rect x="20" y="8" width="760" height="33" fill="#fff" fill-opacity="0.55"/>
+    <g font-size="13" fill="#000" fill-opacity="0.85">
+      <text x="40" y="29.2" font-weight="700">Code</text>
+      <text x="86" y="29.2">File</text>
+      <text x="122" y="29.2">Edit</text>
+      <text x="160" y="29.2">View</text>
+      <text x="760" y="29.2" text-anchor="end">Fri 10:42</text>
     </g>
-    <path d="M140 146h520v134a18 18 0 0 1-18 18h-484a18 18 0 0 1-18-18z" fill="#000" filter="url(#shadow)"/>
-    <!-- pills stay visible -->
-    <rect x="221.500" y="152" width="78" height="21" rx="10.5" fill="none" stroke="#34c759" stroke-opacity="0.6"/>
-    <circle cx="237" cy="162.500" r="3" fill="#34c759"/>
-    <text x="266" y="167" font-size="12" font-weight="600" fill="#fff" text-anchor="middle">24:10</text>
-    <rect x="500.500" y="152" width="78" height="21" rx="10.5" fill="none" stroke="#fff" stroke-opacity="0.16"/>
-    <circle cx="516" cy="162.500" r="3" fill="#fff" fill-opacity="0.32"/>
-    <text x="545" y="167" font-size="12" font-weight="600" fill="#fff" fill-opacity="0.72" text-anchor="middle">1:35</text>
+    <path d="M307.5 8h185v25a8 8 0 0 1-8 8h-169a8 8 0 0 1-8-8z" fill="#000"/>
+    <rect x="146" y="47" width="508" height="137" rx="14" fill="#f8f7f4" filter="url(#shadow)"/>
+    <rect x="146" y="47" width="508" height="137" rx="14" fill="none" stroke="#000" stroke-opacity="0.12" stroke-width="0.5"/>
+    <g fill="none" stroke="#000" stroke-width="1.8">
+      <circle cx="241.5" cy="24.5" r="5.1" stroke-opacity="0.26"/>
+      <circle cx="241.5" cy="24.5" r="5.1" stroke-opacity="0.85" stroke-dasharray="30.12 32.04" transform="rotate(-90 241.5 24.5)"/>
+    </g>
+    <text x="252.5" y="28.8" font-size="12" font-weight="600" fill="#000" fill-opacity="0.85" style="font-variant-numeric: tabular-nums">24:10</text>
+    <g fill="none" stroke="#000" stroke-width="1.8">
+      <circle cx="524" cy="24.5" r="5.1" stroke-opacity="0.26"/>
+      <circle cx="524" cy="24.5" r="5.1" stroke-opacity="0.53" stroke-dasharray="1.92 32.04" transform="rotate(-90 524 24.5)"/>
+    </g>
+    <text x="535" y="28.8" font-size="12" font-weight="600" fill="#000" fill-opacity="0.53" style="font-variant-numeric: tabular-nums">1:35</text>
 
-    <!-- status row -->
-    <circle cx="159" cy="197" r="3" fill="#34c759"/>
-    <text x="168" y="201" font-size="11" font-weight="600" fill="#fff" fill-opacity="0.92">FOCUSED</text>
-    <text x="644" y="201" font-size="10" fill="#fff" fill-opacity="0.62" text-anchor="end">Today  4:57:12 focused · 20:04 distracted</text>
-    <rect x="156" y="210" width="488" height="0.5" fill="#fff" fill-opacity="0.14"/>
+    <!-- session -->
+    <g fill="none" stroke="#6a7d4c" stroke-width="1.3">
+      <circle cx="167.7" cy="64" r="5"/>
+      <circle cx="167.7" cy="64" r="2.4"/>
+    </g>
+    <circle cx="167.7" cy="64" r="0.9" fill="#6a7d4c"/>
+    <text x="179" y="68.2" font-size="12" font-weight="600" fill="#6a7d4c">Focus session</text>
+    <text x="638" y="68.2" font-size="12" font-weight="600" fill="#242722" fill-opacity="0.92" text-anchor="end" style="font-variant-numeric: tabular-nums">19:15 left</text>
+    <text x="162" y="83" font-size="11" fill="#242722" fill-opacity="0.8">Write results section 4.2</text>
+    <rect x="162" y="89" width="476" height="3" fill="#242722" fill-opacity="0.12"/>
+    <rect x="162" y="89" width="272.4" height="3" fill="#6a7d4c"/>
 
-    <!-- activity row -->
-    <text x="156" y="231" font-size="13" font-weight="600" fill="#fff">Visual Studio Code</text>
-    <text x="286" y="231" font-size="11" fill="#fff" fill-opacity="0.62">Project notes.md</text>
-    <rect x="584" y="217" width="60" height="20" rx="5" fill="#fff" fill-opacity="0.075" stroke="#fff" stroke-opacity="0.14" stroke-width="0.7"/>
-    <circle cx="594" cy="227" r="2.500" fill="#34c759"/>
-    <text x="602" y="230.500" font-size="10" font-weight="500" fill="#fff" fill-opacity="0.78">Work</text>
-    <path d="M632 225.500l3 3 3-3" fill="none" stroke="#fff" stroke-opacity="0.54" stroke-width="1.200" stroke-linecap="round" stroke-linejoin="round"/>
-    <text x="156" y="249" font-size="11" fill="#fff" fill-opacity="0.66">Writing project notes for the current task</text>
-    <rect x="156" y="258" width="488" height="0.5" fill="#fff" fill-opacity="0.14"/>
+    <!-- activity -->
+    <text x="162" y="113" font-size="13" font-weight="600" fill="#242722">Visual Studio Code<tspan dx="8" font-size="11" font-weight="400" fill-opacity="0.62">results.tex</tspan></text>
+    <rect x="578" y="98" width="60" height="20" rx="5" fill="#fff" stroke="#242722" stroke-opacity="0.14" stroke-width="0.7"/>
+    <circle cx="587.5" cy="108" r="2.5" fill="#6a7d4c"/>
+    <text x="594.5" y="111.6" font-size="10" font-weight="500" fill="#242722" fill-opacity="0.78">Work</text>
+    <path d="M625 106.8l2.5 2.5 2.5-2.5" fill="none" stroke="#242722" stroke-opacity="0.54" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="162" y="132.5" font-size="11" fill="#242722" fill-opacity="0.66">Editing the results chapter of the thesis</text>
+    <rect x="162" y="141.5" width="476" height="0.5" fill="#242722" fill-opacity="0.12"/>
 
     <!-- actions -->
-    <g font-size="11" font-weight="600" fill="#fff" fill-opacity="0.94">
-      <rect x="156" y="266" width="92" height="22" rx="5" fill="#fff" fill-opacity="0.09" stroke="#fff" stroke-opacity="0.16" stroke-width="0.75"/>
-      <text x="202" y="281" text-anchor="middle">Open window</text>
-      <rect x="255" y="266" width="62" height="22" rx="5" fill="#fff" fill-opacity="0.09" stroke="#fff" stroke-opacity="0.16" stroke-width="0.75"/>
-      <text x="286" y="281" text-anchor="middle">Pause…</text>
-      <rect x="600" y="266" width="44" height="22" rx="5" fill="#fff" fill-opacity="0.09" stroke="#fff" stroke-opacity="0.16" stroke-width="0.75"/>
-      <text x="622" y="281" text-anchor="middle">Hide</text>
+    <g font-size="11" font-weight="600">
+      <rect x="162" y="148.5" width="88" height="22" rx="5" fill="#fff" stroke="#242722" stroke-opacity="0.16" stroke-width="0.7"/>
+      <text x="206" y="163.5" text-anchor="middle" fill="#242722" fill-opacity="0.94">Open window</text>
+      <rect x="257" y="148.5" width="56" height="22" rx="5" fill="#fff" stroke="#242722" stroke-opacity="0.16" stroke-width="0.7"/>
+      <text x="285" y="163.5" text-anchor="middle" fill="#242722" fill-opacity="0.94">Pause…</text>
+      <rect x="320" y="148.5" width="51" height="22" rx="5" fill="#fff" stroke="#242722" stroke-opacity="0.16" stroke-width="0.7"/>
+      <text x="345.5" y="163.5" text-anchor="middle" fill="#242722" fill-opacity="0.94">+5 min</text>
+      <rect x="378" y="148.5" width="37" height="22" rx="5" fill="#b54d3d" fill-opacity="0.12" stroke="#b54d3d" stroke-opacity="0.5" stroke-width="0.7"/>
+      <text x="396.5" y="163.5" text-anchor="middle" fill="#b54d3d">End</text>
+      <rect x="596" y="148.5" width="42" height="22" rx="5" fill="#fff" stroke="#242722" stroke-opacity="0.16" stroke-width="0.7"/>
+      <text x="617" y="163.5" text-anchor="middle" fill="#242722" fill-opacity="0.94">Hide</text>
     </g>
   </g>
-  <text x="400" y="361" font-size="12" fill="#8b949e" text-anchor="middle">Hover to see the current activity, change its category, or pause</text>
-  </g>
+  <text x="400" y="223" font-size="12" fill="#8b949e" text-anchor="middle">Hover to see the current activity, change its category, or pause</text>
 </svg>
