@@ -21,7 +21,7 @@ const format = (ms: number, seconds = true) => {
   return h ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${m}:${String(s).padStart(2, '0')}`
 }
 
-export function Notch({ host, onOpenTempo }: { host: DesktopHost; onOpenTempo: () => void }) {
+export function Notch({ host, onOpenTempo, onPullBack, onCorrect }: { host: DesktopHost; onOpenTempo: () => void; onPullBack: (open: boolean) => void; onCorrect: () => void }) {
   const [status, setStatus] = useState<Record<string, any> | null>(host.notchStatus)
   const [now, setNow] = useState(Date.now())
   const [hover, setHover] = useState(false)
@@ -51,6 +51,7 @@ export function Notch({ host, onOpenTempo }: { host: DesktopHost; onOpenTempo: (
       status?.showDistractionNotchAlerts !== false && dismissedStreak !== streakStart
   )
   const expanded = pullBack || hover
+  useEffect(() => onPullBack(pullBack), [pullBack, onPullBack])
 
   const recategorize = (productive: boolean) => {
     if (!status) return
@@ -58,6 +59,7 @@ export function Notch({ host, onOpenTempo }: { host: DesktopHost; onOpenTempo: (
     if (!category) return
     const requestId = crypto.randomUUID()
     setPending(requestId)
+    onCorrect()
     host.recategorize({
       requestId,
       eventIds: status.eventIds || [],
@@ -99,10 +101,11 @@ export function Notch({ host, onOpenTempo }: { host: DesktopHost; onOpenTempo: (
         <div className="notch-panel">
           {pullBack ? (
             <>
-              <div className="notch-eyebrow distracted">{format(now - (streakStart || now), false)} on {status?.activitySource || 'this'}</div>
+              <div className="notch-eyebrow distracted">{format(now - (streakStart || now), now - (streakStart || now) < 60_000)} on {status?.activitySource || 'this'}</div>
               <div className="notch-title">Back to {sessionGoal || 'your task'}</div>
               <div className="notch-actions">
                 <button type="button" className="primary" onClick={() => { setDismissedStreak(streakStart); onOpenTempo() }}>Open Tempo</button>
+                <button type="button" onClick={() => { setDismissedStreak(streakStart); setHover(true) }}>Change category…</button>
                 <button type="button" onClick={() => setDismissedStreak(streakStart)}>Not now</button>
               </div>
             </>

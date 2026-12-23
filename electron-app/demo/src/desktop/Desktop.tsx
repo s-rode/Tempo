@@ -3,6 +3,7 @@ import { APP_ACTIVITIES, BROWSER_TABS, type DemoAppName } from '../world/activit
 import type { DesktopHost } from './host'
 import { appIconDataUrl } from './icons'
 import { Notch } from './Notch'
+import { Caption, Discoveries, HowItsBuilt, Intro, useGuide } from './Guide'
 import { BrowserContent, ChatContent, CodeContent, WriterContent } from './apps'
 
 type WindowId = DemoAppName | 'Tempo'
@@ -62,7 +63,6 @@ export function Desktop({ host }: { host: DesktopHost }) {
   const [foreground, setForeground] = useState<DemoAppName>('Writer')
   const [tab, setTab] = useState(0)
   const [locked, setLocked] = useState(false)
-  const [welcome, setWelcome] = useState(true)
   const [dark, setDark] = useState(host.dark)
   useEffect(() => host.host.onAppearance(setDark), [host])
   const zCounter = useRef(10)
@@ -99,6 +99,12 @@ export function Desktop({ host }: { host: DesktopHost }) {
     })
   }, [foreground, tab, locked, host])
 
+  const guide = useGuide(host, {
+    openVideo: () => { setTab(3); focus('Browser') },
+    openFrench: () => { setTab(2); focus('Browser') },
+    openTempo: (page) => { focus('Tempo'); host.desktopCommand(page) }
+  })
+
   const toggleLock = () => {
     if (locked) {
       setLocked(false)
@@ -132,11 +138,15 @@ export function Desktop({ host }: { host: DesktopHost }) {
           <strong>{appName}</strong>
           <span>File</span>
           <span>Edit</span>
-          <span>View</span>
-          <span>Window</span>
-          <span>Help</span>
+          <button type="button" className="menubar-button" onClick={guide.openIntro}>What is Tempo?</button>
+          <button type="button" className="menubar-button" onClick={guide.toggleBuilt}>How it’s built</button>
           <span className="menubar-spacer" />
-          <a className="menubar-link" href={REPO_URL} target="_blank" rel="noreferrer">Tempo on GitHub</a>
+          {!guide.intro && (
+            <button type="button" className="menubar-button" aria-expanded={guide.listOpen} onClick={guide.toggleList}>
+              Things to try <span className="menubar-count">{guide.done.size}/5</span>
+            </button>
+          )}
+          <a className="menubar-link" href={REPO_URL} target="_blank" rel="noreferrer">GitHub</a>
           <button
             type="button"
             className="menubar-button menubar-appearance"
@@ -149,7 +159,8 @@ export function Desktop({ host }: { host: DesktopHost }) {
           <button type="button" className="menubar-button" onClick={toggleLock}>{locked ? 'Unlock' : 'Lock screen'}</button>
           <span className="menubar-clock">{timeText}</span>
         </header>
-        <Notch host={host} onOpenTempo={() => focus('Tempo')} />
+        <Notch host={host} onOpenTempo={() => focus('Tempo')} onPullBack={guide.onPullBack} onCorrect={guide.onCorrect} />
+        <Caption guide={guide} />
 
         {(Object.entries(windows) as Array<[WindowId, WindowState]>).map(([id, state]) =>
           state.open ? (
@@ -168,7 +179,9 @@ export function Desktop({ host }: { host: DesktopHost }) {
           ) : null
         )}
 
-        {welcome && <Welcome onClose={() => setWelcome(false)} onTry={() => { setTab(3); focus('Browser') }} />}
+        <HowItsBuilt guide={guide} />
+        <Discoveries guide={guide} />
+        {guide.intro && <Intro guide={guide} />}
 
         <nav className="dock" aria-label="Dock">
           {DOCK.map((id) => (
@@ -268,34 +281,6 @@ function MoonGlyph() {
     <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true">
       <path d="M13.2 10.1A5.6 5.6 0 0 1 5.9 2.8a5.6 5.6 0 1 0 7.3 7.3Z" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
     </svg>
-  )
-}
-
-function Welcome({ onClose, onTry }: { onClose: () => void; onTry: () => void }) {
-  return (
-    <aside className="welcome" aria-label="About this demo">
-      <div className="welcome-head">
-        <img src={appIconDataUrl('Tempo') || ''} alt="" />
-        <div>
-          <strong>Tempo, in your browser</strong>
-          <span>A focus tracker for macOS</span>
-        </div>
-        <button type="button" className="welcome-close" aria-label="Close" onClick={onClose}>×</button>
-      </div>
-      <p>
-        This is a pretend Mac. Tempo watches which app and page is in front and compares it with the task you
-        are working on. The windows on the left are made-up apps you can use.
-      </p>
-      <ol>
-        <li>In Tempo, start <em>Write results section 4.2</em> from Today’s plan or the Plan tab.</li>
-        <li>Work in Writer, then open the video tab in the browser.</li>
-        <li>Watch the timers by the notch. Stay distracted for a minute and Tempo pulls you back.</li>
-      </ol>
-      <div className="welcome-actions">
-        <a href={REPO_URL} target="_blank" rel="noreferrer">View on GitHub</a>
-        <button type="button" onClick={onTry}>Open a distraction</button>
-      </div>
-    </aside>
   )
 }
 

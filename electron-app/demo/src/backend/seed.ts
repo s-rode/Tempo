@@ -233,7 +233,7 @@ export async function seedDemo(): Promise<void> {
   localStorage.setItem('refreshToken', login.refreshToken)
   const userId = login.user.id
   await caller.auth.markOnboardingComplete({ token })
-  await caller.user.updateElectronAppSettings({ token, theme: 'system', lightStyle: 'sage-glass', darkStyle: 'sage-solid', playDistractionSound: false, showDistractionNotifications: false } as any)
+  await caller.user.updateElectronAppSettings({ token, theme: 'system', lightStyle: 'sage-glass', darkStyle: 'sage-solid', playDistractionSound: false, showDistractionNotifications: false, pullBackAfterSeconds: 15 } as any)
   await caller.planner.setSource({ token, source: 'planner' })
   // Carry-over normally starts the day the planner is switched on; the sample history is older.
   await UserModel.updateOne({ _id: userId }, { $set: { 'electronAppSettings.plannerSinceDateKey': keyFromDate(dayStart(-HISTORY_DAYS)) } })
@@ -299,4 +299,8 @@ export async function seedDemo(): Promise<void> {
   await ActiveWindowEventModel.insertMany(context.events.sort((a, b) => a.timestamp - b.timestamp))
   await FocusRunHistoryModel.insertMany(context.runs)
   invalidateAnalyticsInputs(userId)
+
+  // The visitor arrives in the middle of a working day: a session is already running.
+  const current = open.find((entry) => entry.text === 'Write results section 4.2')!
+  await caller.focusRuntime.startCustom({ token, goalSource: { kind: 'today_plan_task', taskId: current.id }, durationMinutes: 60 } as any)
 }
