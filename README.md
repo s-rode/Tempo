@@ -27,7 +27,7 @@ It shows the day as a timeline, keeps a focused and a distracted timer next to t
 ## Features
 
 - **Task-aware tracking.** Activity is judged against the task you chose, not a fixed list of "productive" apps. The same site can be work for one task and a distraction for another.
-- **Timers in the notch.** A small native helper shows focused and distracted time beside the notch, even with the main window closed. Hover it to see the current activity, fix its category, pause, or add time to a finished session.
+- **Timers in the notch.** A small native helper shows focused and distracted time beside the notch, each with a small ring for its share of the session, even with the main window closed. Hover it to see the current task and activity, fix a category, or pause. If a distraction goes on too long, it opens by itself and points you back to your task.
 - **Planner.** Long-term goals, a week plan and a queue for today. Tasks can link to a goal and carry an estimate. Sessions can count down the estimate, count up, or run as Pomodoro blocks.
 - **Apple Reminders and Calendar.** Use Reminders lists instead of the planner if you prefer. Calendar events show up on the timeline. Both are read-only.
 - **Timeline.** Today as blocks, hour by hour, or as a week, with the time spent on each task against its estimate.
@@ -38,8 +38,10 @@ It shows the day as a timeline, keeps a focused and a distracted timer next to t
 ### Notch
 
 <p align="center">
-  <img src="docs/images/tempo-notch.svg" alt="Tempo's expanded notch panel with the current activity, its category and session controls" width="760" />
+  <img src="docs/images/tempo-notch.svg" alt="Tempo's open notch card with the running focus session, the current activity, its category and session controls" width="760" />
 </p>
+
+The timers use the menu bar's own text color, and the focused one shrinks to just its ring when an app's menus need the space. A dark and a classic style are under **Settings**.
 
 ### Planner
 
@@ -71,6 +73,10 @@ The same views in the dark style (Sage Solid). Light and dark styles are chosen 
 ![Tempo's week plan in dark mode](docs/images/tempo-plan-dark.png)
 
 ![Tempo's Analysis tab in dark mode](docs/images/tempo-analysis-dark.png)
+
+<p align="center">
+  <img src="docs/images/tempo-notch-dark.svg" alt="Tempo's open notch in the dark style" width="760" />
+</p>
 
 <p align="center">
   <img src="docs/images/tempo-focus-dark.png" alt="A running focus session in dark mode" width="340" />
