@@ -15,6 +15,11 @@ The Tempo window is the real renderer (`src/renderer`), and the real tRPC router
 | The native notch helper | `src/desktop/Notch.tsx`, driven by the same status payload |
 | Node's `crypto`, `util` and `jsonwebtoken` | Small stand-ins in `src/backend/shims` |
 
+`src/desktop/Guide.tsx` explains the app without steering the visitor: an introduction on arrival, captions that
+answer what the visitor just did, and a list of things to try that ticks itself. A focus session is already running,
+and the pull-back comes after 15 seconds instead of a minute (both set in `seed.ts`). Phones get `PhonePage.tsx`
+instead of the desktop. `public/preview.png` is the picture shown when the link is shared.
+
 Sample goals, plans and about two weeks of history are created on every page load (`src/backend/seed.ts`).
 Nothing leaves the tab and nothing is kept after a reload.
 
