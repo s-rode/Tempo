@@ -23,7 +23,6 @@ const userSchema = new mongoose.Schema({
     type: Date,
     default: Date.now,
   },
-  hasCompletedOnboarding: { type: Boolean, default: false },
   tokenVersion: {
     type: Number,
     default: 0,

@@ -109,6 +109,8 @@ declare global {
       restartActivityMonitoring: () => Promise<boolean>
       resumeAfterSystemSuspension: () => Promise<{ cleared: boolean; captureScheduled: boolean }>
       resumeManualTracking: () => Promise<{ cleared: boolean; captureScheduled: boolean }>
+      getOpenAtLogin: () => Promise<boolean>
+      setOpenAtLogin: (enabled: boolean) => Promise<boolean>
       getChromeTrackingEnabled: () => Promise<boolean>
       setChromeTrackingEnabled: (enabled: boolean) => Promise<boolean>
       refreshCurrentActivity: () => Promise<boolean>

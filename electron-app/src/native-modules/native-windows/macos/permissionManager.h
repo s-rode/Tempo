@@ -23,7 +23,7 @@ typedef NS_ENUM(NSInteger, PermissionStatus) {
 
 /**
  * Controls whether explicit permission dialogs should be shown to users
- * Call this with YES after onboarding is complete to enable explicit permission requests
+ * On by default
  * 
  * IMPORTANT: This does NOT prevent automatic system permission dialogs that occur
  * when protected APIs are first used (like AXObserverCreate or AppleScript execution).

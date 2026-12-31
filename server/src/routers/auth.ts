@@ -26,7 +26,6 @@ function serializeUser(user: any): User {
     email: user.email,
     name: user.name,
     picture: user.picture,
-    hasCompletedOnboarding: user.hasCompletedOnboarding,
   };
 }
 
@@ -87,13 +86,5 @@ export const authRouter = router({
       } catch {
         throw new TRPCError({ code: 'UNAUTHORIZED', message: 'The local session has expired.' });
       }
-    }),
-  markOnboardingComplete: publicProcedure
-    .input(z.object({ token: z.string() }))
-    .mutation(async ({ input }) => {
-      const user = await findUser(input.token);
-      user.hasCompletedOnboarding = true;
-      await user.save();
-      return { success: true };
     }),
 });

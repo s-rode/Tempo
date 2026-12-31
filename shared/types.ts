@@ -24,7 +24,6 @@ export interface User {
   name: string;
   picture?: string | null;
   tokenVersion?: number;
-  hasCompletedOnboarding?: boolean;
   electronAppSettings?: {
     distractionSound?: import('./distractionSound').DistractionSoundId;
     /** Lengths of a Pomodoro cycle. */

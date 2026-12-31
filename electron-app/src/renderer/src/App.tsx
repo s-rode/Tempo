@@ -2,7 +2,6 @@ import { requestEventsRefresh } from './lib/eventsRefresh'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Category } from 'shared'
 import { DashboardView, type DayCommand } from './components/DashboardView'
-import { OnboardingModal } from './components/OnboardingModal'
 import RecategorizeDialog from './components/RecategorizeDialog'
 import DistractionStatusBar from './components/ui/DistractionStatusBar'
 import { Toaster } from './components/ui/toaster'
@@ -51,7 +50,7 @@ export interface ActivityToRecategorize {
 
 export function MainAppContent() {
   useReminderUpdates()
-  const { isAuthenticated, token, user } = useAuth()
+  const { isAuthenticated, token } = useAuth()
   const viewportWidth = useWindowWidth()
   const [activeWindow, setActiveWindow] = useState<ForegroundActivityWindow | null>(null)
   const activeWindowRef = useRef<ForegroundActivityWindow | null>(null)
@@ -67,7 +66,6 @@ export function MainAppContent() {
   const [notchHelperAvailability, setNotchHelperAvailability] = useState<
     'starting' | 'ready' | 'unavailable'
   >('starting')
-  const [showOnboarding, setShowOnboarding] = useState(false)
   const [activePage, setActivePage] = useState<TempoPage>(
     () => (localStorage.getItem('tempoDesktopPage') as TempoPage) || 'dashboard'
   )
@@ -593,26 +591,6 @@ export function MainAppContent() {
   const reuseFirefoxNavigationMutation =
     trpc.activeWindowEvents.reuseFirefoxNavigation.useMutation()
 
-  // Onboarding is a one-time setup; Settings can explicitly reopen it.
-  useEffect(() => {
-    if (isAuthenticated && user) {
-      setShowOnboarding(user.hasCompletedOnboarding !== true)
-    }
-  }, [isAuthenticated, user])
-
-  const handleOnboardingComplete = () => {
-    setShowOnboarding(false)
-    if (window.electron?.ipcRenderer) {
-      window.electron.ipcRenderer.invoke('set-open-at-login', true)
-      // Enable permission requests now that onboarding is complete
-      window.electron.ipcRenderer.invoke('enable-permission-requests')
-    }
-  }
-
-  const handleResetOnboarding = () => {
-    setShowOnboarding(true)
-  }
-
   const handleOpenMiniTimer = () => {
     if (window.electron?.ipcRenderer) {
       window.electron.ipcRenderer.send('show-floating-window')
@@ -954,12 +932,12 @@ export function MainAppContent() {
     }
   }, [])
 
-  // auto open mini timer when onboarding is completed and the user is authenticated
+  // Show the notch timer once the local user is signed in.
   useEffect(() => {
-    if (isAuthenticated && !showOnboarding && window.electron?.ipcRenderer) {
+    if (isAuthenticated && window.electron?.ipcRenderer) {
       window.electron.ipcRenderer.send('show-floating-window')
     }
-  }, [isAuthenticated, showOnboarding])
+  }, [isAuthenticated])
 
   useEffect(() => {
     localStorage.setItem('tempoDesktopPage', activePage)
@@ -1107,14 +1085,12 @@ export function MainAppContent() {
         {activePage === 'analysis' && <AnalysisPage onOpenPlan={() => setActivePage('plan')} />}
         {activePage === 'settings' && (
           <SettingsPage
-            onResetOnboarding={handleResetOnboarding}
             onRestartMonitoring={() => void handleRefreshMonitoring()}
             planningOpenRequest={planningOpenRequest}
           />
         )}
       </div>
 
-      {showOnboarding && <OnboardingModal onComplete={handleOnboardingComplete} />}
       <Toaster />
       {allCategories && recategorizeTarget && (
         <RecategorizeDialog

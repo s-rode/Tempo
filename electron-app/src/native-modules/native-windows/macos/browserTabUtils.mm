@@ -12,7 +12,7 @@
     
     // Check if permission requests are enabled before proceeding
     if (![PermissionManager shouldRequestPermissions]) {
-        MyLog(@"⚠️  Permission requests disabled - skipping Chrome tab info gathering during onboarding");
+        MyLog(@"⚠️  Permission requests disabled - skipping Chrome tab info gathering");
         return nil;
     }
     
@@ -134,7 +134,7 @@
         return nil;
     // Check if permission requests are enabled before proceeding
     if (![PermissionManager shouldRequestPermissions]) {
-        MyLog(@"⚠️  Permission requests disabled - skipping Safari tab info gathering during onboarding");
+        MyLog(@"⚠️  Permission requests disabled - skipping Safari tab info gathering");
         return nil;
     }
     

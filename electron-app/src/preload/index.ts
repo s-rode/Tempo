@@ -195,6 +195,9 @@ const api = {
     ipcRenderer.invoke('resume-after-system-suspension'),
   resumeManualTracking: (): Promise<{ cleared: boolean; captureScheduled: boolean }> =>
     ipcRenderer.invoke('resume-manual-tracking'),
+  getOpenAtLogin: (): Promise<boolean> => ipcRenderer.invoke('get-open-at-login'),
+  setOpenAtLogin: (enabled: boolean): Promise<boolean> =>
+    ipcRenderer.invoke('set-open-at-login', enabled),
   getChromeTrackingEnabled: (): Promise<boolean> => ipcRenderer.invoke('get-chrome-tracking-enabled'),
   setChromeTrackingEnabled: (enabled: boolean): Promise<boolean> =>
     ipcRenderer.invoke('set-chrome-tracking-enabled', enabled),

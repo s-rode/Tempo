@@ -19,14 +19,12 @@ try {
   const { accessToken, refreshToken, user } = sessions[0];
   assert.equal(verifyToken(accessToken).userId, user.id);
   assert.equal(verifyToken((await caller.refreshToken({ refreshToken })).accessToken).userId, user.id);
-  await caller.markOnboardingComplete({ token: accessToken });
   await CategoryModel.findOneAndUpdate({ isProductive: true }, { $set: { name: 'Synthetic custom work' } });
   const next = await caller.localLogin();
   assert.equal(next.user.id, user.id);
-  assert.equal(next.user.hasCompletedOnboarding, true);
   assert.equal(await CategoryModel.countDocuments(), 2);
   assert.equal(await CategoryModel.countDocuments({ name: 'Synthetic custom work' }), 1);
-  console.log('PASS: overlapping first-run login, stable identity/categories, refresh and onboarding persistence');
+  console.log('PASS: overlapping first-run login, stable identity/categories and refresh');
 } finally {
   if (connected) {
     assert.ok(database.startsWith('tempo_test_auth_'));

@@ -116,18 +116,11 @@ export function registerIpcHandlers(
     else notchHelper.show()
   })
 
-  ipcMain.handle('set-open-at-login', (_event, enable: boolean) => {
-    if (process.platform === 'darwin') {
-      app.setLoginItemSettings({
-        openAtLogin: enable,
-        openAsHidden: true
-      })
-    }
-  })
-
-  ipcMain.handle('enable-permission-requests', () => {
-    logMainToFile('Enabling permission requests after onboarding completion')
-    nativeWindows.setShouldRequestPermissions(true)
+  ipcMain.handle('get-open-at-login', () => app.getLoginItemSettings().openAtLogin)
+  ipcMain.handle('set-open-at-login', (_event, enable: unknown) => {
+    app.setLoginItemSettings({ openAtLogin: enable === true, openAsHidden: true })
+    // macOS has the last word, so report what it actually stored.
+    return app.getLoginItemSettings().openAtLogin
   })
 
   // Permission-related IPC handlers

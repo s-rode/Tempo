@@ -197,7 +197,7 @@ class NativeWindows {
 
   /**
    * Controls whether permission dialogs should be shown to users
-   * Call this with true after onboarding is complete
+   * On by default
    */
   public setShouldRequestPermissions(shouldRequest: boolean): void {
     addon.setShouldRequestPermissions(shouldRequest)

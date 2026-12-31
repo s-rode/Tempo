@@ -26,7 +26,6 @@ try {
   ]);
   const user = await User.create({
     googleId: 'tempo-local-user', email: 'local@tempo.invalid', name: 'Demo User',
-    hasCompletedOnboarding: true,
   });
   const userId = String(user._id);
   const categories = await CategoryModel.insertMany(defaultCategoriesData(userId));

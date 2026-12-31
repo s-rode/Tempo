@@ -67,6 +67,8 @@ const implemented: Record<string, (...args: any[]) => any> = {
   getNotchHelperAvailability: async () => 'ready',
   getPermissionRequestStatus: async () => true,
   getPermissionStatus: async () => 1,
+  getOpenAtLogin: async () => true,
+  setOpenAtLogin: async (enabled: boolean) => enabled,
   getChromeTrackingEnabled: async () => true,
   getSystemAccentColor: async () => null,
   getFirefoxCompanionStatus: async () => ({ connection: 'connected', lastPageAtMs: Date.now(), sinceMs: Date.now(), usingScreenCapture: false }),
