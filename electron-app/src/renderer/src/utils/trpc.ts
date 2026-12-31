@@ -1,7 +1,7 @@
 import { httpBatchLink } from '@trpc/client'
 import { createTRPCReact } from '@trpc/react-query'
 import type { AppRouter } from '../../../../../server/src/index'
-import { localServerUrl } from '../lib/serverConnection'
+import { localServerHeaders, localServerUrl } from '../lib/serverConnection'
 import { refreshAccessToken } from '../lib/auth'
 import { retrySessionRequest } from '../lib/retrySession'
 export type { AppRouter }
@@ -25,7 +25,7 @@ async function renewedToken(previous: string): Promise<string> {
 export const createTrpcClient = () => trpc.createClient({
   links: [httpBatchLink({
     url: `${localServerUrl()}/trpc`,
-    headers: () => ({ Authorization: `Bearer ${localStorage.getItem('accessToken') || ''}` }),
+    headers: () => ({ ...localServerHeaders(), Authorization: `Bearer ${localStorage.getItem('accessToken') || ''}` }),
     fetch: async (url, options = {}) => {
       const previous = new Headers(options.headers).get('Authorization')?.replace(/^Bearer /, '') || ''
       const response = await fetch(url, options)

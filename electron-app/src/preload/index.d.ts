@@ -101,6 +101,7 @@ declare global {
         LOCAL_MODE: true
         REMINDERS_AVAILABLE: boolean
         SERVER_URL: string
+        CLIENT_SECRET?: string
       }>
       // Define other methods of 'api' if you have them
       readFile: (filePath: string) => Promise<ArrayBuffer>
