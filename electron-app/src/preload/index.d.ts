@@ -157,6 +157,7 @@ declare global {
             | 'next-day'
             | 'go-to-today'
             | 'firefox-companion'
+            | 'welcome'
         ) => void
       ) => () => void
       onFloatingRecategorizeRequest: (

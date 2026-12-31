@@ -1,0 +1,888 @@
+/* The introduction (components/onboarding).  It always wears the colours of
+   the app icon, whichever style is chosen, because the icon is its subject.
+   Everything inside `.onb-stage` is laid out on a 1120 x 694 stage that is
+   scaled to the window. */
+.onb {
+  --onb-bg: #f8f7f4;
+  --onb-card: #fdfcfa;
+  --onb-raised: #fdfcfa;
+  --onb-ink: #242722;
+  --onb-muted: #656860;
+  --onb-line: rgb(36 39 34 / 0.12);
+  --onb-hair: rgb(36 39 34 / 0.08);
+  --onb-fill: rgb(36 39 34 / 0.06);
+  --onb-button: #5f7143;
+  --onb-button-ink: #fff;
+  --onb-work: #5c6e40;
+  --onb-distraction: #a94636;
+  --onb-sage: #87a878;
+  --onb-coral: #e38072;
+  --onb-amber: #e5aa50;
+  --onb-sage-soft: rgb(135 168 120 / 0.34);
+  --onb-coral-soft: rgb(227 128 114 / 0.36);
+  --onb-wallpaper: linear-gradient(135deg, #c7d7f5, #dfd3f2 55%, #f6d9d2);
+  --onb-menubar: rgb(255 255 255 / 0.55);
+  --onb-menubar-ink: rgb(0 0 0 / 0.85);
+  --onb-shadow: rgb(36 39 34 / 0.16);
+  --onb-move: 0.75s cubic-bezier(0.3, 0.9, 0.25, 1);
+
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  overflow: hidden;
+  background: var(--onb-bg);
+  color: var(--onb-ink);
+  font-size: 14px;
+  line-height: 1.45;
+  outline: none;
+  user-select: none;
+  cursor: default;
+  transition: opacity 0.22s ease-out;
+}
+.dark .onb {
+  --onb-bg: #191919;
+  --onb-card: #232322;
+  --onb-raised: #3b3b38;
+  --onb-ink: #f8f7f4;
+  --onb-muted: #a3a29a;
+  --onb-line: rgb(248 247 244 / 0.13);
+  --onb-hair: rgb(248 247 244 / 0.08);
+  --onb-fill: rgb(248 247 244 / 0.08);
+  --onb-button: #87a878;
+  --onb-button-ink: #1d211b;
+  --onb-work: #9dbb8e;
+  --onb-distraction: #ec978b;
+  --onb-sage-soft: rgb(135 168 120 / 0.3);
+  --onb-coral-soft: rgb(227 128 114 / 0.32);
+  --onb-wallpaper: linear-gradient(135deg, #2f3b57, #453b5c 55%, #6b4450);
+  --onb-menubar: rgb(0 0 0 / 0.28);
+  --onb-menubar-ink: rgb(255 255 255 / 0.92);
+  --onb-shadow: rgb(0 0 0 / 0.5);
+}
+@media (prefers-contrast: more) {
+  .onb {
+    --onb-muted: #45483f;
+    --onb-line: rgb(36 39 34 / 0.45);
+  }
+  .dark .onb {
+    --onb-muted: #d2d1c9;
+    --onb-line: rgb(248 247 244 / 0.45);
+  }
+}
+.onb[data-closing] {
+  opacity: 0;
+}
+
+.onb h2,
+.onb-task label {
+  font-size: 28px;
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+.onb strong {
+  font-weight: 600;
+}
+.onb button,
+.onb a {
+  cursor: default;
+}
+.onb :is(button, a, input):focus-visible {
+  outline: 3px solid rgb(135 168 120 / 0.6);
+  outline-offset: 1px;
+}
+
+/* Frame: title bar, scaled stage, footer */
+.onb-titlebar {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 3;
+  display: flex;
+  height: 40px;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 6px 12px 0;
+  font-size: 13px;
+  -webkit-app-region: drag;
+}
+.onb-titlebar button {
+  -webkit-app-region: no-drag;
+}
+.onb-stage-area {
+  position: absolute;
+  inset: 0 0 66px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.onb-stage {
+  position: relative;
+  flex: none;
+}
+.onb-footer {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 3;
+  display: grid;
+  height: 66px;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  padding: 0 20px;
+}
+.onb-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.onb-button {
+  height: 34px;
+  padding: 0 18px;
+  border-radius: 8px;
+  background: var(--onb-button);
+  color: var(--onb-button-ink);
+  font-weight: 600;
+}
+.onb-button:hover {
+  filter: brightness(1.07);
+}
+.onb-quiet-button {
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 8px;
+  color: var(--onb-muted);
+  font-weight: 500;
+}
+.onb-titlebar .onb-quiet-button {
+  height: 28px;
+}
+.onb-quiet-button:hover {
+  background: var(--onb-fill);
+  color: var(--onb-ink);
+}
+.onb-small-button {
+  height: 28px;
+  flex: none;
+  padding: 0 12px;
+  border-radius: 7px;
+  background: var(--onb-raised);
+  box-shadow:
+    0 0 0 0.5px var(--onb-line),
+    0 1px 2px -1px var(--onb-shadow);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.onb-small-button:hover,
+.onb-star-button:hover {
+  filter: brightness(0.96);
+}
+.dark :is(.onb-small-button, .onb-star-button):hover {
+  filter: brightness(1.12);
+}
+.onb-dots {
+  display: flex;
+  gap: 2px;
+}
+.onb-dots button {
+  padding: 9px 3px;
+  border-radius: 6px;
+}
+.onb-dots span {
+  display: block;
+  width: 6px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--onb-line);
+  transition:
+    width 0.3s,
+    background-color 0.3s;
+}
+.onb-dots [aria-current] span {
+  width: 18px;
+  background: var(--onb-ink);
+}
+
+/* Tiles.  Onboarding.tsx sets one delay per property, in this order. */
+.onb-tile {
+  position: absolute;
+  transition:
+    left var(--onb-move),
+    top var(--onb-move),
+    width var(--onb-move),
+    height var(--onb-move),
+    transform var(--onb-move),
+    background-color 0.5s,
+    border-radius 0.6s;
+  animation: onb-pop 0.5s cubic-bezier(0.3, 1.3, 0.5, 1) backwards;
+}
+.onb-plate {
+  position: absolute;
+  top: 98px;
+  left: 380px;
+  width: 360px;
+  height: 360px;
+  border-radius: 81px;
+  background: linear-gradient(#fbfaf7, #e8e5db);
+  box-shadow:
+    0 18px 40px -18px var(--onb-shadow),
+    0 0 0 0.5px var(--onb-line);
+  opacity: 0;
+  transition: all 0.6s cubic-bezier(0.3, 0.9, 0.25, 1);
+}
+.onb-plate[data-step='icon'] {
+  opacity: 1;
+}
+.onb-plate[data-step='setup'] {
+  top: 63px;
+  left: 523px;
+  width: 74px;
+  height: 74px;
+  border-radius: 17px;
+  opacity: 1;
+}
+
+.onb-caption {
+  position: absolute;
+  inset: 512px 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+}
+.onb-caption p {
+  width: 540px;
+  color: var(--onb-muted);
+  font-size: 16px;
+  text-wrap: balance;
+}
+
+/* First task */
+.onb-task {
+  position: absolute;
+  inset: 178px 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.onb-task input {
+  width: 548px;
+  height: 54px;
+  margin-top: 28px;
+  padding: 0 18px;
+  border-radius: 12px;
+  background: var(--onb-card);
+  box-shadow:
+    0 0 0 1px var(--onb-line),
+    0 12px 30px -18px var(--onb-shadow);
+  color: inherit;
+  font-size: 18px;
+  user-select: text;
+  cursor: text;
+}
+.onb-task input::placeholder {
+  color: var(--onb-muted);
+  opacity: 0.8;
+}
+.onb-ideas {
+  display: flex;
+  gap: 8px;
+  margin-top: 14px;
+}
+.onb-task > p {
+  margin-top: 142px;
+  color: var(--onb-muted);
+  font-size: 15px;
+}
+
+/* Sample Mac */
+.onb-heading {
+  position: absolute;
+  inset: 42px 0 auto;
+  text-align: center;
+}
+.onb-heading p {
+  margin-top: 6px;
+  color: var(--onb-muted);
+  font-size: 16px;
+}
+.onb-mac {
+  position: absolute;
+  top: 132px;
+  left: 170px;
+  width: 780px;
+  height: 452px;
+  overflow: hidden;
+  border-radius: 18px;
+  background: var(--onb-wallpaper);
+  box-shadow: 0 0 0 0.5px var(--onb-line);
+}
+.onb-menubar {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 34px;
+  background: var(--onb-menubar);
+  color: var(--onb-menubar-ink);
+  font-size: 13px;
+  line-height: 18px;
+}
+.onb-menubar > :not(i) {
+  position: absolute;
+  top: 8px;
+}
+.onb-menubar > strong {
+  left: 18px;
+  font-weight: 700;
+}
+.onb-menubar > .onb-menubar-clock {
+  right: 18px;
+}
+.onb-timer {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  transition: opacity 0.3s;
+}
+.onb-timer[data-idle] {
+  opacity: 0.6;
+}
+.onb-timer-left {
+  right: 497px;
+}
+.onb-timer-right {
+  left: 497px;
+}
+.onb-timer svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+}
+.onb-notch-small {
+  position: absolute;
+  top: 0;
+  left: 295px;
+  width: 190px;
+  height: 34px;
+  border-radius: 0 0 9px 9px;
+  background: #000;
+}
+.onb-window {
+  position: absolute;
+  top: 62px;
+  left: 130px;
+  width: 520px;
+  height: 276px;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--onb-card);
+  box-shadow:
+    0 0 0 0.5px var(--onb-line),
+    0 22px 44px -20px var(--onb-shadow);
+}
+.onb-window-title {
+  display: flex;
+  height: 36px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 120px;
+  border-bottom: 1px solid var(--onb-hair);
+  font-size: 13px;
+  font-weight: 600;
+}
+.onb-window-title span,
+.onb-search-field,
+.onb-pull-back strong,
+.onb-block strong,
+.onb-session strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.onb-verdict {
+  position: absolute;
+  top: 5px;
+  right: 8px;
+  display: flex;
+  height: 26px;
+  align-items: center;
+  gap: 7px;
+  padding: 0 11px;
+  border-radius: 13px;
+  background: var(--onb-sage-soft);
+  color: var(--onb-work);
+  font-size: 13px;
+  font-weight: 600;
+}
+.onb-verdict i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--onb-sage);
+}
+.onb-verdict[data-distraction] {
+  background: var(--onb-coral-soft);
+  color: var(--onb-distraction);
+}
+.onb-verdict[data-distraction] i {
+  background: var(--onb-coral);
+}
+.onb-page {
+  display: flex;
+  flex-direction: column;
+}
+.onb-line {
+  flex: none;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--onb-fill);
+}
+.onb-page-document {
+  gap: 13px;
+  padding: 26px 56px;
+}
+.onb-page-document strong {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 21px;
+  font-weight: 650;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.onb-page-search {
+  gap: 18px;
+  padding: 24px 40px;
+}
+.onb-page-search div {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.onb-page-search strong {
+  color: var(--onb-work);
+}
+.onb-search-field {
+  height: 34px;
+  padding: 0 16px;
+  border-radius: 17px;
+  background: var(--onb-fill);
+  line-height: 34px;
+}
+.onb-page-video {
+  gap: 12px;
+  padding: 18px 20px;
+}
+.onb-player {
+  display: flex;
+  height: 170px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  background: #26382e;
+}
+.onb-dock {
+  position: absolute;
+  bottom: 24px;
+  left: 50%;
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--onb-menubar);
+  transform: translateX(-50%);
+}
+.onb-dock button {
+  height: 38px;
+  padding: 0 16px;
+  border-radius: 9px;
+  color: var(--onb-menubar-ink);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.onb-dock button[aria-pressed='true'] {
+  background: var(--onb-raised);
+  color: var(--onb-ink);
+}
+.onb-strip-note {
+  position: absolute;
+  inset: 648px 0 auto;
+  color: var(--onb-muted);
+  font-size: 13px;
+  text-align: center;
+}
+
+/* Notch */
+.onb-wallpaper {
+  position: absolute;
+  top: 84px;
+  left: 90px;
+  width: 940px;
+  height: 356px;
+  border-radius: 26px 26px 0 0;
+  background: var(--onb-wallpaper);
+  mask-image: linear-gradient(#000 70%, transparent);
+}
+.onb-notch {
+  position: absolute;
+  top: 84px;
+  left: 430px;
+  width: 260px;
+  height: 74px;
+  border-radius: 0 0 22px 22px;
+  background: #000;
+}
+.onb-ring {
+  position: absolute;
+  top: 156px;
+  display: flex;
+  width: 196px;
+  height: 196px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border: 20px solid var(--onb-fill);
+  border-radius: 50%;
+  color: var(--onb-menubar-ink);
+}
+.onb-ring strong {
+  font-size: 30px;
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+.onb-pull-back {
+  position: absolute;
+  top: 174px;
+  left: 400px;
+  display: flex;
+  width: 320px;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--onb-card);
+  box-shadow:
+    0 0 0 0.5px var(--onb-line),
+    0 10px 26px -8px var(--onb-shadow);
+}
+.onb-pull-back div {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+}
+.onb-pull-back div span {
+  color: var(--onb-muted);
+  font-size: 13px;
+}
+.onb-pull-back-button {
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 7px;
+  background: var(--onb-raised);
+  box-shadow: 0 0 0 0.5px var(--onb-line);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 28px;
+  white-space: nowrap;
+}
+
+/* Timeline */
+.onb-timeline-text {
+  position: absolute;
+  top: 232px;
+  left: 72px;
+  width: 340px;
+}
+.onb-timeline-text p {
+  margin-top: 12px;
+  color: var(--onb-muted);
+  font-size: 16px;
+}
+.onb-timeline {
+  position: absolute;
+  top: 84px;
+  left: 480px;
+  width: 568px;
+  height: 566px;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--onb-card);
+  box-shadow:
+    0 0 0 0.5px var(--onb-line),
+    0 18px 40px -26px var(--onb-shadow);
+}
+.onb-hour {
+  position: absolute;
+  right: 20px;
+  left: 62px;
+  height: 1px;
+  background: var(--onb-hair);
+}
+.onb-hour span {
+  position: absolute;
+  top: -9px;
+  left: -46px;
+  color: var(--onb-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.onb-block,
+.onb-next-block {
+  position: absolute;
+  right: 20px;
+  left: 62px;
+  padding: 9px 14px;
+  border-radius: 7px;
+}
+.onb-block {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  background: var(--onb-sage-soft);
+}
+.onb-block span,
+.onb-session div span {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.onb-next-block {
+  top: 429px;
+  height: 90px;
+  border: 1px dashed var(--onb-line);
+  color: var(--onb-muted);
+}
+.onb-session {
+  position: absolute;
+  top: 216px;
+  left: 542px;
+  width: 486px;
+  height: 189px;
+  padding: 9px 14px;
+  border-radius: 7px;
+  box-shadow: 0 0 0 1.5px var(--onb-sage);
+}
+.onb-session div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.onb-session p {
+  font-size: 13px;
+}
+
+/* Week */
+.onb-week-line {
+  position: absolute;
+  top: 392px;
+  left: 226px;
+  width: 668px;
+  height: 1px;
+  background: var(--onb-line);
+}
+.onb-week-day {
+  position: absolute;
+  top: 402px;
+  width: 68px;
+  color: var(--onb-muted);
+  font-size: 13px;
+  text-align: center;
+}
+
+/* Star */
+.onb-star {
+  position: absolute;
+  inset: 426px 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+.onb-star p {
+  width: 520px;
+  margin-top: 10px;
+  color: var(--onb-muted);
+  font-size: 16px;
+  text-wrap: balance;
+}
+.onb-star-button {
+  display: flex;
+  min-width: 172px;
+  height: 36px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 22px;
+  padding: 0 16px;
+  border-radius: 9px;
+  background: var(--onb-raised);
+  box-shadow:
+    0 0 0 0.5px var(--onb-line),
+    0 1px 3px -1px var(--onb-shadow);
+  font-weight: 600;
+}
+.onb-star-button svg {
+  transition:
+    fill 0.3s,
+    color 0.3s;
+}
+.onb-star-button[data-starred] svg {
+  fill: var(--onb-amber);
+  color: var(--onb-amber);
+}
+
+/* Setup */
+.onb-ready {
+  position: absolute;
+  inset: 156px 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+}
+.onb-ready > p {
+  color: var(--onb-muted);
+  font-size: 16px;
+}
+.onb-setup {
+  width: 620px;
+  margin-top: 20px;
+  border-radius: 12px;
+  background: var(--onb-card);
+  box-shadow:
+    0 0 0 0.5px var(--onb-line),
+    0 8px 24px -14px var(--onb-shadow);
+  text-align: left;
+}
+.onb-row {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 14px 18px;
+}
+.onb-row + .onb-row {
+  border-top: 1px solid var(--onb-hair);
+}
+.onb-row > div:first-child {
+  min-width: 0;
+  flex: 1;
+}
+.onb-row p {
+  color: var(--onb-muted);
+  font-size: 13px;
+}
+.onb-row code {
+  color: var(--onb-ink);
+  font-size: 12px;
+  user-select: text;
+  cursor: text;
+}
+.onb-done,
+.onb-waiting {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--onb-work);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.onb-waiting {
+  color: var(--onb-muted);
+  font-weight: 500;
+}
+.onb-link {
+  border-radius: 4px;
+  color: var(--onb-work);
+  font-weight: 500;
+}
+.onb-link:hover {
+  text-decoration: underline;
+}
+.onb-segments {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--onb-fill);
+}
+.onb-segments button {
+  height: 26px;
+  padding: 0 11px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.onb-segments button[aria-pressed='true'] {
+  background: var(--onb-raised);
+  box-shadow:
+    0 0 0 0.5px var(--onb-line),
+    0 1px 2px -1px var(--onb-shadow);
+  font-weight: 600;
+}
+.onb-switch {
+  width: 38px;
+  height: 22px;
+  flex: none;
+  padding: 2px;
+  border-radius: 11px;
+  background: var(--onb-line);
+  transition: background-color 0.2s;
+}
+.onb-switch[aria-checked='true'] {
+  background: var(--onb-sage);
+}
+.onb-switch span {
+  display: block;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
+  transition: transform 0.2s;
+}
+.onb-switch[aria-checked='true'] span {
+  transform: translateX(16px);
+}
+
+/* Entrances: with the page, after the tiles moved, and once they settled */
+.onb-enter {
+  animation: onb-rise 0.5s cubic-bezier(0.2, 0.8, 0.3, 1) backwards;
+}
+.onb-enter-late {
+  animation: onb-rise 0.55s 0.42s cubic-bezier(0.2, 0.8, 0.3, 1) backwards;
+}
+.onb-drop {
+  animation: onb-drop 0.5s 1.15s cubic-bezier(0.2, 0.9, 0.3, 1) backwards;
+}
+@keyframes onb-rise {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
+}
+@keyframes onb-drop {
+  from {
+    opacity: 0;
+    translate: 0 -18px;
+    scale: 0.94;
+  }
+}
+@keyframes onb-pop {
+  from {
+    opacity: 0;
+    scale: 0.2;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .onb,
+  .onb * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

@@ -16,6 +16,7 @@ export type TempoDesktopCommand =
   | 'previous-day'
   | 'next-day'
   | 'go-to-today'
+  | 'welcome'
 
 function showMainWindow(getWindow: () => BrowserWindow | null) {
   const window = getWindow()
@@ -101,7 +102,13 @@ export function installTempoMenu(getWindow: () => BrowserWindow | null) {
       ]
     },
     { label: 'Window', submenu: [{ role: 'minimize' }, { role: 'zoom' }, { type: 'separator' }, { role: 'front' }] },
-    { label: 'Help', submenu: [{ role: 'toggleDevTools', visible: process.env.NODE_ENV === 'development' }] }
+    {
+      label: 'Help',
+      submenu: [
+        { label: 'Welcome to Tempo', click: () => sendCommand(getWindow, 'welcome') },
+        { role: 'toggleDevTools', visible: process.env.NODE_ENV === 'development' }
+      ]
+    }
   ]
 
   Menu.setApplicationMenu(Menu.buildFromTemplate(template))

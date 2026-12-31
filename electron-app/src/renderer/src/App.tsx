@@ -19,8 +19,11 @@ import { PlanPage } from './pages/PlanPage'
 import { type FirefoxCompanionStatusSnapshot } from './components/FirefoxCompanionStatus'
 import { TempoSidebar, type TempoPage } from './components/TempoSidebar'
 import { TempoToolbar } from './components/TempoToolbar'
+import { Onboarding } from './components/onboarding/Onboarding'
 import { PaneResizeHandle } from './components/layout/PaneResizeHandle'
 import { useWindowWidth } from './hooks/useWindowWidth'
+import { finishOnboarding, onboardingPending } from './lib/onboarding'
+import { scheduleGoalProfileRefresh } from './lib/goalProfileRefresh'
 import { trpc } from './utils/trpc'
 import { useReminderUpdates } from './hooks/useReminders'
 import {
@@ -34,6 +37,7 @@ export const APP_USP = 'The first context and goal-aware distraction and product
 
 const SIDEBAR_MIN_WIDTH = 180
 const SIDEBAR_DEFAULT_WIDTH = 218
+const FIRST_SESSION_MINUTES = 30
 
 const persistedPaneWidth = (key: string, fallback: number): number => {
   const value = Number(localStorage.getItem(key))
@@ -66,6 +70,8 @@ export function MainAppContent() {
   const [notchHelperAvailability, setNotchHelperAvailability] = useState<
     'starting' | 'ready' | 'unavailable'
   >('starting')
+  // Read before the page below is remembered, which marks an install as in use.
+  const [onboardingOpen, setOnboardingOpen] = useState(() => onboardingPending())
   const [activePage, setActivePage] = useState<TempoPage>(
     () => (localStorage.getItem('tempoDesktopPage') as TempoPage) || 'dashboard'
   )
@@ -965,6 +971,7 @@ export function MainAppContent() {
         command === 'settings'
       )
         setActivePage(command)
+      if (command === 'welcome') setOnboardingOpen(true)
       if (command === 'toggle-sidebar') setSidebarCollapsed((collapsed) => !collapsed)
       if (command === 'firefox-companion') {
         setSidebarCollapsed(false)
@@ -993,6 +1000,38 @@ export function MainAppContent() {
       }
     })
   }, [])
+
+  const startFirstSession = trpc.focusRuntime.startCustom.useMutation({
+    onSuccess: (state) => {
+      const auth = { token: token || '' }
+      focusRuntimeUtils.focusRuntime.getState.setData(auth, state)
+      void focusRuntimeUtils.focusRuntime.getState.invalidate()
+      void focusRuntimeUtils.focusRuntime.getTimelineRuns.invalidate()
+      void focusRuntimeUtils.goals.getActiveContext.fetch(auth).then((context) => {
+        void window.api?.refreshCurrentActivity()
+        scheduleGoalProfileRefresh(context, () =>
+          focusRuntimeUtils.goals.getActiveContext.fetch(auth)
+        )
+      })
+    },
+    onError: (error) =>
+      toast({
+        title: 'Could not start focus',
+        description: error.message,
+        variant: 'destructive'
+      })
+  })
+  /** Without a task there is nothing to compare with, so Tempo asks for one. */
+  const handleOnboardingStart = (task: string | null) => {
+    setActivePage('dashboard')
+    if (!task || !token) setFocusOpenRequest((request) => request + 1)
+    else
+      startFirstSession.mutate({
+        token,
+        goalSource: { kind: 'custom', goal: task },
+        durationMinutes: FIRST_SESSION_MINUTES
+      })
+  }
 
   // Also sends the notch its status, so it has to stay mounted on every page.
   const nowActivity = (
@@ -1091,6 +1130,16 @@ export function MainAppContent() {
         )}
       </div>
 
+      {onboardingOpen && (
+        <Onboarding
+          canStart={!focusRuntime?.run}
+          onStart={handleOnboardingStart}
+          onClose={() => {
+            finishOnboarding()
+            setOnboardingOpen(false)
+          }}
+        />
+      )}
       <Toaster />
       {allCategories && recategorizeTarget && (
         <RecategorizeDialog
