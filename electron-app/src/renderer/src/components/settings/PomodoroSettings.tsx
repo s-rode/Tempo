@@ -11,14 +11,13 @@ const CHOICES: Record<keyof PomodoroSettings, number[]> = {
   blocksBeforeLongBreak: [2, 3, 4, 5, 6]
 }
 
-const ROWS: Array<{ key: keyof PomodoroSettings; title: string; description: string; unit: string }> = [
-  { key: 'workMinutes', title: 'Focus', description: 'Length of one work block.', unit: 'min' },
-  { key: 'shortBreakMinutes', title: 'Short break', description: 'Between work blocks.', unit: 'min' },
-  { key: 'longBreakMinutes', title: 'Long break', description: 'After the last block of a cycle.', unit: 'min' },
+const ROWS: Array<{ key: keyof PomodoroSettings; title: string; description?: string; unit: string }> = [
+  { key: 'workMinutes', title: 'Focus', unit: 'min' },
+  { key: 'shortBreakMinutes', title: 'Short break', unit: 'min' },
+  { key: 'longBreakMinutes', title: 'Long break', description: 'After the last block.', unit: 'min' },
   {
     key: 'blocksBeforeLongBreak',
     title: 'Blocks per cycle',
-    description: 'Work blocks before the long break.',
     unit: 'blocks'
   }
 ]
@@ -53,8 +52,8 @@ export function PomodoroSettingsSection() {
   return (
     <SettingsSection
       title="Pomodoro"
-      description="Breaks and blocks start when you start them."
-      footer="Changes apply to the next Pomodoro you start."
+      description="You start each block and break yourself."
+      footer="Changes apply from the next Pomodoro."
     >
       {ROWS.map((row) => {
         const value = lengths[row.key]

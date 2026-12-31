@@ -20,7 +20,7 @@ export function ClassificationHealthSettings() {
     <SettingsSection title="Diagnostics">
       <SettingsRow
         title="Classification health"
-        description="Private, aggregate diagnostics from the last seven days."
+        description="Last seven days."
         control={
           <Button
             type="button"
@@ -75,8 +75,7 @@ export function ClassificationHealthSettings() {
                   {health.data.positiveCorrections} / {health.data.negativeCorrections}
                 </span>
                 <p className="col-span-2 text-xs text-muted-foreground">
-                  Correction counts and productive time do not measure accuracy. Productive reviews
-                  below cover only explicitly labeled samples.
+                  These counts don’t measure accuracy. Reviews below cover only samples you labeled.
                 </p>
                 {health.data.productiveReviewsByStratum.map((review) => (
                   <p className="col-span-2 text-xs" key={review.stratum}>

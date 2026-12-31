@@ -74,7 +74,7 @@ export function RemindersSettings() {
     >
       <SettingsRow
         title={status?.enabled ? 'Connected' : 'Use reminders as your tasks'}
-        description="Tempo only reads, and macOS asks for full Reminders access. Edit and complete tasks in Reminders; estimates, focus context and session history stay in Tempo."
+        description="Read-only. Edit and complete tasks in Reminders."
         control={
           <>
             <Button
@@ -140,7 +140,7 @@ export function RemindersSettings() {
           <DefaultListSelect status={status} />
           <SettingsRow
             title="Focus context by list"
-            description="Describe once what a list’s short task names mean. You can override it for individual reminders."
+            description="Explains short task names to the classifier. Can be changed per reminder."
           >
             {status.lists.length > 0 && (
               <div className="tempo-pref-subgroup">
@@ -174,7 +174,7 @@ function DefaultListSelect({ status }: { status: Status }) {
     <SettingsRow
       title="Default list for spontaneous tasks"
       htmlFor="reminders-default-list"
-      description="Preselected as list context when a focus session is not a reminder, which helps classify short, ad-hoc goals."
+      description="For focus sessions that aren’t a reminder."
       control={
         <select
           id="reminders-default-list"
@@ -249,7 +249,7 @@ function ReminderSyncStatus({ status, compact = false }: { status: Status; compa
           <span className="tempo-reminder-sync-dot" aria-hidden="true" />
         ))}
       <span>{message}</span>
-      {!compact && status.enabled && <span> · Read-only. {lastSync}.</span>}
+      {!compact && status.enabled && <span> · {lastSync}</span>}
     </div>
   )
 }
@@ -282,7 +282,7 @@ function ListContextEditor({
           </div>
           {!editing && (
             <div className="tempo-pref-description whitespace-pre-wrap">
-              {value || 'No context. Tempo uses the reminder title and list name.'}
+              {value || 'No context'}
             </div>
           )}
         </div>

@@ -7,12 +7,12 @@ const permissions = [
   {
     type: 0,
     name: 'Accessibility',
-    description: 'Optional fallback for window titles. Tempo does not read native app body text.'
+    description: 'For window titles and fitting the notch timers beside menus.'
   },
   {
     type: 2,
     name: 'Screen Recording',
-    description: 'Optional Firefox OCR fallback. Restart Tempo after granting access if macOS asks.'
+    description: 'Reads Firefox pages when the companion is off.'
   }
 ] as const
 
@@ -91,7 +91,7 @@ export function PermissionsStatus() {
   return (
     <SettingsSection
       title="Permissions"
-      description="Both are optional. macOS manages Browser Automation access when Chrome or Safari capture is used, and asks for Apple Reminders access after you connect."
+      description="Both are optional."
       actions={
         <Button variant="glass" size="compact" onClick={() => void refresh()}>
           <RefreshCw aria-hidden="true" />
@@ -109,7 +109,7 @@ export function PermissionsStatus() {
       {!enabled && (
         <SettingsRow
           title="Permission requests"
-          description="Tempo asks for access only after you allow explicit requests."
+          description="Let Tempo ask macOS for access."
           control={
             <Button
               variant="glass"

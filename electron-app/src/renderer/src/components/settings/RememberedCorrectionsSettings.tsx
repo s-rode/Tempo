@@ -55,7 +55,7 @@ export function RememberedCorrectionsSettings() {
   return (
     <SettingsSection
       title="Remembered corrections"
-      description="A corrected browser page is remembered only while the same goal is active. Page addresses and captured text are never shown or stored here."
+      description="Corrected web pages apply only to the same goal."
       footer={
         remembered.length > 0 && (
           <button
@@ -63,11 +63,7 @@ export function RememberedCorrectionsSettings() {
             className="tempo-pref-link"
             disabled={busy}
             onClick={() => {
-              if (
-                window.confirm(
-                  'Clear all exact remembered corrections? Learned patterns will remain.'
-                )
-              )
+              if (window.confirm('Clear all remembered corrections? Learned preferences are kept.'))
                 clear.mutate({ token })
             }}
           >

@@ -118,7 +118,7 @@ export function PlanningSettings({
             <span className="tempo-pref-meta">{weekRange(planning?.weekStartKey)}</span>
           </span>
         }
-        description="A concise, positive objective. Used for classification only after Today’s Plan is complete."
+        description="Used to classify activity once Today’s Plan is done."
         control={
           editing === 'weekly' ? (
             editActions
@@ -158,8 +158,7 @@ export function PlanningSettings({
                 onKeyDown={saveShortcut}
               />
               <p className="tempo-pref-description mt-1.5">
-                Only tips genuinely ambiguous activity toward distraction. It never makes work
-                productive.
+                What to avoid. Only decides unclear cases.
               </p>
             </div>
           </div>
@@ -173,8 +172,8 @@ export function PlanningSettings({
             )}
             {planning?.needsWeeklyFocusReview && (
               <p className="tempo-pref-description flex items-center gap-1.5">
-                <AlertCircle size={13} aria-hidden="true" /> Review the imported focus to separate
-                your objective and guardrail.
+                <AlertCircle size={13} aria-hidden="true" /> Split the imported text into focus and
+                guardrail.
               </p>
             )}
           </div>
@@ -182,7 +181,7 @@ export function PlanningSettings({
       </SettingsRow>
       <SettingsRow
         title="Longer-term direction"
-        description="For reflection only. Tempo never uses it to classify activity."
+        description="Just for you. Not used to classify activity."
         control={
           editing === 'direction' ? (
             editActions

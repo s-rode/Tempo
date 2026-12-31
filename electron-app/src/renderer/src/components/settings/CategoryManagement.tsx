@@ -177,7 +177,6 @@ export function CategoryManagement(): JSX.Element {
   return (
     <SettingsSection
       title="Categories"
-      description="Organize activities and choose which ones count as productive."
       actions={
         <Button
           variant="glass"

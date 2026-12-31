@@ -35,8 +35,8 @@ export function PlanningSourceSettings(): ReactElement {
         title="Tasks come from"
         description={
           source === 'planner'
-            ? 'Tempo’s planner: long-term goals, a plan for each day of the week, and a queue that shows one task at a time. Find it under Plan in the sidebar.'
-            : 'Apple Reminders. Tempo reads the reminders you choose below and never changes them.'
+            ? 'Goals, week plan and queue, under Plan in the sidebar.'
+            : 'Choose which reminders to show below.'
         }
         control={
           <SettingsSegmented
@@ -52,9 +52,7 @@ export function PlanningSourceSettings(): ReactElement {
         }
       >
         {source === 'planner' && data?.remindersConnected && (
-          <p className="tempo-pref-description">
-            Reminders stays connected but is not used while the planner is on.
-          </p>
+          <p className="tempo-pref-description">Reminders is connected but not used.</p>
         )}
       </SettingsRow>
     </SettingsSection>

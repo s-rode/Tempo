@@ -37,12 +37,12 @@ export function SessionTransitionAlertSettings() {
   return (
     <SettingsSection
       title="Session transitions"
-      description="Natural focus and Pomodoro boundaries, in the notch and Notification Center."
+      description="When a focus session or Pomodoro block ends."
     >
       <SettingsRow
         title="Show transition alerts"
         htmlFor="session-transition-alerts"
-        description="A 10-second notch card and one actionable notification."
+        description="In the notch and Notification Center."
         control={
           <Switch
             id="session-transition-alerts"
@@ -59,7 +59,6 @@ export function SessionTransitionAlertSettings() {
       <SettingsRow
         title="Play completion chime"
         htmlFor="session-transition-chime"
-        description="One short system chime at each boundary."
         inactive={!enabled}
         control={
           <Switch

@@ -10,17 +10,17 @@ const options: Array<{ value: Strictness; title: string; description: string }> 
   {
     value: 'flexible',
     title: 'Flexible',
-    description: 'Trust grounded semantic links and close learned work patterns.'
+    description: 'Counts loosely related activity as work.'
   },
   {
     value: 'balanced',
     title: 'Balanced',
-    description: 'Require a clear semantic or visibly supporting connection.'
+    description: 'Needs a clear link to your goal.'
   },
   {
     value: 'strict',
     title: 'Strict',
-    description: 'Require strong visible evidence before calling work focused.'
+    description: 'Needs strong evidence that it fits your goal.'
   }
 ]
 
@@ -68,7 +68,7 @@ export function ClassifierStrictnessSettings() {
           )
           toast({
             title: 'Could not save classifier strictness',
-            description: 'Tempo kept your previous evidence policy.',
+            description: 'Tempo kept your previous setting.',
             variant: 'destructive'
           })
         }
@@ -80,7 +80,7 @@ export function ClassifierStrictnessSettings() {
   return (
     <SettingsRow
       title="Strictness"
-      description={`${selected.description} Manual corrections always take priority.`}
+      description={selected.description}
       control={
         <SettingsSegmented
           aria-label="Classifier strictness"

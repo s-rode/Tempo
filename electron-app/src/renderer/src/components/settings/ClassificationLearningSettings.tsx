@@ -39,7 +39,6 @@ export function ClassificationLearningSettings() {
   return (
     <SettingsSection
       title="Learning"
-      description="Explicit corrections teach Tempo about the task and similar work in the same list. Ignored alerts never count as confirmation."
       footer={
         (failed || (enabled && Boolean(preferences.data?.length))) && (
           <>
@@ -54,11 +53,7 @@ export function ClassificationLearningSettings() {
                 className="tempo-pref-link"
                 disabled={busy}
                 onClick={() => {
-                  if (
-                    window.confirm(
-                      'Clear learned preferences? Exact remembered corrections will remain.'
-                    )
-                  )
+                  if (window.confirm('Clear learned preferences? Remembered corrections are kept.'))
                     clear.mutate({ token })
                 }}
               >
@@ -72,6 +67,7 @@ export function ClassificationLearningSettings() {
       <SettingsRow
         title="Learn from my corrections"
         htmlFor="learn-from-corrections"
+        description="Applies them to the same task and similar work in its list."
         control={
           <Switch
             id="learn-from-corrections"
@@ -88,9 +84,7 @@ export function ClassificationLearningSettings() {
         </SettingsPlaceholder>
       )}
       {enabled && preferences.data?.length === 0 && (
-        <SettingsPlaceholder>
-          No learned preferences yet. A correction first applies to its original task.
-        </SettingsPlaceholder>
+        <SettingsPlaceholder>Nothing learned yet.</SettingsPlaceholder>
       )}
       {enabled && Boolean(preferences.data?.length) && (
         <ul className="tempo-pref-scroll-list" aria-label="Learned classification preferences">
@@ -114,12 +108,10 @@ export function ClassificationLearningSettings() {
                   </div>
                   <div className="tempo-pref-description break-words">
                     {preference.scope === 'list' ? 'List' : 'Task'}: {preference.scopeLabel} ·{' '}
-                    {preference.actions} explicit actions · expires{' '}
-                    {new Date(preference.expiresAtMs).toLocaleDateString()}
+                    {preference.actions} {preference.actions === 1 ? 'correction' : 'corrections'} ·
+                    expires {new Date(preference.expiresAtMs).toLocaleDateString()}
                     {preference.conflicted && (
-                      <span className="block">
-                        Suspended: explicit feedback conflicts or you paused it.
-                      </span>
+                      <span className="block">Paused, or your corrections conflict.</span>
                     )}
                   </div>
                 </div>

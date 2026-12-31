@@ -69,7 +69,6 @@ export function ThemeSwitcher() {
     <>
       <SettingsRow
         title="Appearance"
-        description="Auto follows the appearance of macOS."
         control={
           <SettingsSegmented
             aria-label="Appearance"
@@ -82,7 +81,6 @@ export function ThemeSwitcher() {
       />
       <SettingsRow
         title="Light style"
-        description="Solid uses white cards on ivory. Gruvbox uses warm paper colours. Sage uses the app icon's paper, sage green and coral. Glass is the original look; Sage Glass adds the Sage colours to it."
         inactive={theme === 'dark'}
         control={
           <SettingsSegmented
@@ -96,7 +94,6 @@ export function ThemeSwitcher() {
       />
       <SettingsRow
         title="Dark style"
-        description="Solid uses quiet grey cards. Gruvbox adds warmer text and small uppercase headings. Sage uses a green-black ink with sage green and coral. Sage Solid uses the Sage colours on a deep black window with a grey sidebar."
         inactive={theme === 'light'}
         control={
           <SettingsSegmented

@@ -6,22 +6,10 @@ import { SettingsRow } from './SettingsLayout'
 
 type FocusComparisonMode = 'all_active_days' | 'same_day_type' | 'same_weekday'
 
-const options: Array<{ value: FocusComparisonMode; title: string; description: string }> = [
-  {
-    value: 'all_active_days',
-    title: 'Recent active days',
-    description: 'Your most recent tracked days.'
-  },
-  {
-    value: 'same_day_type',
-    title: 'Same kind of day',
-    description: 'Weekdays are compared with weekdays, weekends with weekends.'
-  },
-  {
-    value: 'same_weekday',
-    title: 'Same weekday',
-    description: 'Earlier occurrences of this weekday.'
-  }
+const options: Array<{ value: FocusComparisonMode; title: string }> = [
+  { value: 'all_active_days', title: 'Recent active days' },
+  { value: 'same_day_type', title: 'Same kind of day' },
+  { value: 'same_weekday', title: 'Same weekday' }
 ]
 
 const isFocusComparisonMode = (value: unknown): value is FocusComparisonMode =>
@@ -65,12 +53,11 @@ export function FocusComparisonSettings() {
     )
   }
 
-  const selected = options.find((option) => option.value === mode) ?? options[0]
   return (
     <SettingsRow
       title="Compare today with"
       htmlFor="focus-comparison-mode"
-      description={`${selected.description} Used for “Usual by now” in Today, clipped to the current time of day.`}
+      description="Sets “Usual by now” in Today."
       control={
         <select
           id="focus-comparison-mode"

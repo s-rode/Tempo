@@ -22,9 +22,9 @@ const STYLES: ReadonlyArray<{ value: NotchStyle; label: string }> = [
 ]
 
 const STYLE_DESCRIPTIONS: Record<NotchStyle, string> = {
-  light: 'Ring and time sit on the menu bar like the Pomodoro timer. Opens as a light card.',
-  dark: 'Ring and time in a black capsule. Opens out of the notch.',
-  classic: 'Black pills with coloured dots, as before.'
+  light: 'Ring and time in the menu bar.',
+  dark: 'Ring and time in a black capsule.',
+  classic: 'Black pills with coloured dots.'
 }
 
 const FOCUS_RINGS: ReadonlyArray<{ value: FocusRing; label: string }> = [
@@ -33,8 +33,8 @@ const FOCUS_RINGS: ReadonlyArray<{ value: FocusRing; label: string }> = [
 ]
 
 const FOCUS_RING_DESCRIPTIONS: Record<FocusRing, string> = {
-  share: 'How much of the counted time was focused. The distraction ring shows the rest.',
-  daily_goal: 'Fills as today’s focused time reaches your goal. The distraction ring shows its share.'
+  share: 'Focused share of your tracked time.',
+  daily_goal: 'Progress towards your daily goal.'
 }
 
 const GOAL_HOURS = [2, 3, 4, 5, 6, 7, 8, 9, 10]
@@ -43,8 +43,8 @@ const isNotchStyle = (value: unknown): value is NotchStyle =>
   value === 'light' || value === 'dark' || value === 'classic'
 
 const MODE_DESCRIPTIONS: Record<TimerMode, string> = {
-  streak: 'The counters reset after one minute of distraction.',
-  workday: 'The counters add up focused and distracted time since 06:00.'
+  streak: 'Resets after one minute of distraction.',
+  workday: 'Totals since 06:00.'
 }
 
 export function TimerDisplaySettings() {
@@ -187,7 +187,6 @@ export function TimerDisplaySettings() {
         <SettingsRow
           title="Daily focus goal"
           htmlFor="daily-focus-goal"
-          description="Focused time you aim for each day."
           control={
             <select
               id="daily-focus-goal"
@@ -207,7 +206,7 @@ export function TimerDisplaySettings() {
       {mode === 'workday' && (
         <SettingsRow
           title="Workday counters"
-          description="Start today’s totals from zero. Activity history is kept."
+          description="Start again from zero. Your history is kept."
           control={
             <Button
               variant="glass"
@@ -230,7 +229,6 @@ export function TimerDisplaySettings() {
       <SettingsRow
         title="Show seconds"
         htmlFor="show-notch-timer-seconds"
-        description="Turn off to show whole minutes only, such as 12m, which is calmer."
         control={
           <Switch
             id="show-notch-timer-seconds"
@@ -244,7 +242,7 @@ export function TimerDisplaySettings() {
       <SettingsRow
         title="Animate digits"
         htmlFor="animate-notch-timer-digits"
-        description="Off by default to save energy. The timers still update every second."
+        description="Uses a little more energy."
         control={
           <Switch
             id="animate-notch-timer-digits"

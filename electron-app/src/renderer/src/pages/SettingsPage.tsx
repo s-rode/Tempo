@@ -88,7 +88,7 @@ export function SettingsPage({
         <header className="tempo-prefs-header">
           <div>
             <h1>Settings</h1>
-            <p>Preferences are stored locally on this Mac.</p>
+            <p>Stored on this Mac.</p>
           </div>
           <SettingsSegmented
             aria-label="Settings section"
@@ -110,11 +110,11 @@ export function SettingsPage({
             <PomodoroSettingsSection />
             <SettingsSection
               title="Troubleshooting"
-              footer="Your history, focus session and timer settings are kept."
+              footer="Your history and current session are kept."
             >
               <SettingsRow
                 title="Restart monitoring"
-                description="Use this if Tempo keeps showing an older activity after you switch apps."
+                description="If Tempo is stuck on an old activity."
                 control={
                   <Button variant="glass" size="compact" onClick={onRestartMonitoring}>
                     Restart

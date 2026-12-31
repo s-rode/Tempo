@@ -24,7 +24,7 @@ export function BrowserTrackingSettings() {
     <SettingsRow
       title="Track Google Chrome tabs"
       htmlFor="chrome-tracking"
-      description="Reads the front tab with AppleScript every 1.5 seconds while Chrome is active. When off, Chrome is treated like any other app (window title only). Firefox and Safari are unaffected."
+      description="When off, Tempo only sees Chrome’s window title."
       control={
         <Switch
           id="chrome-tracking"

@@ -228,12 +228,10 @@ const DistractionSoundSettings = () => {
   return (
     <SettingsSection
       title="Distraction alerts"
-      description="How Tempo nudges you when activity drifts away from your goal."
     >
       <SettingsRow
         title="Reminders"
         htmlFor="show-notifications-switch"
-        description="Personalized wording is written locally in the background and never delays classification."
         control={
           <Switch
             id="show-notifications-switch"
@@ -267,7 +265,6 @@ const DistractionSoundSettings = () => {
       <SettingsRow
         title="Show in the notch"
         htmlFor="show-notch-reminders-switch"
-        description="Expands the notch briefly, with actions to open Tempo or correct the category."
         inactive={!showDistractionNotifications}
         control={
           <Switch
@@ -317,8 +314,7 @@ const DistractionSoundSettings = () => {
         htmlFor="distraction-sound-choice"
         description={
           <span id="distraction-sound-description">
-            {resolveDistractionSound(sound).description}. A built-in Mac sound. Preview works even
-            when sound alerts are off.
+            {resolveDistractionSound(sound).description}
             {previewError && (
               <span role="status" className="mt-1 block text-destructive">
                 {previewError}
@@ -360,7 +356,7 @@ const DistractionSoundSettings = () => {
       <SettingsRow
         title="Pull me back"
         htmlFor="pull-back-select"
-        description="When a distraction keeps going, the sound gradually changes and the notch opens with your current task."
+        description="On longer distractions, the sound changes and the notch shows your current task."
         control={
           <select
             id="pull-back-select"

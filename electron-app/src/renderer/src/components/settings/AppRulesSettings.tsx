@@ -86,14 +86,10 @@ export function AppRulesSettings() {
   return (
     <SettingsSection
       title="App rules"
-      description="Always count an app the same way, whatever its window title or your goal. Rules override corrections and the AI, for new activity only."
-      footer="Use the app’s name as it appears in your timeline. Matching ignores letter case."
+      description="Always count an app the same way. Applies to new activity only."
+      footer="Use the app’s name as shown in the Timeline."
     >
-      {rules.length === 0 && (
-        <SettingsPlaceholder>
-          No app rules yet. Add the few apps you always want treated the same way.
-        </SettingsPlaceholder>
-      )}
+      {rules.length === 0 && <SettingsPlaceholder>No app rules yet.</SettingsPlaceholder>}
       {rules.map((rule) => (
         <SettingsRow
           key={rule.appKey}

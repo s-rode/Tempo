@@ -84,7 +84,7 @@ export function AppleCalendarSettings() {
     >
       <SettingsRow
         title={connected ? 'Connected' : 'Show your calendar in Tempo'}
-        description="Compare your calendar with tracked activity. Tempo only reads events and keeps them on this Mac."
+        description="Read-only. Events stay on this Mac."
         control={
           connected ? (
             <Button
@@ -158,7 +158,7 @@ export function AppleCalendarSettings() {
           <SettingsRow
             title="Ask to pause tracking for events"
             htmlFor="calendar-pause-prompt"
-            description="A quiet prompt in the notch lets you pause for a timed event or keep tracking. All-day events never prompt."
+            description="Asks in the notch. All-day events are skipped."
             control={
               <Switch
                 id="calendar-pause-prompt"
@@ -173,7 +173,7 @@ export function AppleCalendarSettings() {
             <SettingsRow
               title="Ask before the event"
               htmlFor="calendar-lead-minutes"
-              description="0 asks at the start. Accepting early schedules the pause for the event’s start, and tracking resumes when it ends. Manual pauses still apply."
+              description="Tracking pauses when the event starts and resumes when it ends."
               control={
                 <>
                   <Button

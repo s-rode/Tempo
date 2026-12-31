@@ -30,7 +30,6 @@ export function OpenAtLoginSettings() {
     <SettingsRow
       title="Open Tempo at login"
       htmlFor="open-at-login"
-      description="Starts Tempo when you log in to this Mac."
       control={
         <Switch
           id="open-at-login"
