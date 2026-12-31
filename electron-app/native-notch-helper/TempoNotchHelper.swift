@@ -284,8 +284,7 @@ final class NotchController: NSObject, ObservableObject {
   @Published var geometry: NotchGeometry
   /// Whether the menu bar draws light text, so the light style matches it.
   @Published private(set) var menuBarIsDark = true
-  private var menuBarProbe: NSStatusItem?
-  private var menuBarAppearanceObservation: NSKeyValueObservation?
+  private var menuBarAppearanceReader: NotchMenuBarAppearanceReader?
 
   private let panel: TempoNotchPanel
   private var hoverOpenWork: DispatchWorkItem?
@@ -318,8 +317,8 @@ final class NotchController: NSObject, ObservableObject {
     self.host = host
     overlapMonitor = NotchOverlapMonitor { [weak self] in self?.setPillsSuppressed($0) }
     menuBarMonitor = NotchMenuBarMonitor { [weak self] in self?.setMenuMaxX(globalX: $0) }
+    menuBarAppearanceReader = NotchMenuBarAppearanceReader { [weak self] in self?.setMenuBarIsDark($0) }
     panel.contentView = host
-    observeMenuBarAppearance()
     positionPanel()
     panel.orderFrontRegardless()
     host.refreshInteractionRegions()
@@ -328,24 +327,9 @@ final class NotchController: NSObject, ObservableObject {
     emit(type: "visibilityChanged", extra: ["visible": true])
   }
 
-  /// The menu bar can be dark while the system is light (and the other way
-  /// round), so ask a zero-width status item which appearance it draws in.
-  private func observeMenuBarAppearance() {
-    let item = NSStatusBar.system.statusItem(withLength: 0)
-    menuBarProbe = item
-    guard let button = item.button else { return }
-    let isDark: (NSAppearance) -> Bool = { appearance in
-      let match = appearance.bestMatch(from: [.aqua, .darkAqua, .vibrantLight, .vibrantDark])
-      return match == .darkAqua || match == .vibrantDark
-    }
-    menuBarIsDark = isDark(button.effectiveAppearance)
-    menuBarAppearanceObservation = button.observe(\.effectiveAppearance, options: [.new]) { [weak self] button, _ in
-      let dark = isDark(button.effectiveAppearance)
-      Task { @MainActor in
-        guard let self, self.menuBarIsDark != dark else { return }
-        self.menuBarIsDark = dark
-      }
-    }
+  private func setMenuBarIsDark(_ dark: Bool) {
+    guard menuBarIsDark != dark else { return }
+    menuBarIsDark = dark
   }
 
   func positionPanel() {
@@ -830,11 +814,14 @@ final class NotchController: NSObject, ObservableObject {
     if panel.isVisible && !systemSuspended {
       overlapMonitor?.start()
       menuBarMonitor?.start()
+      // Only the light style takes its text color from the menu bar.
+      if activeNotchStyle == .light { menuBarAppearanceReader?.start() } else { menuBarAppearanceReader?.stop() }
       startPointerTracking()
     } else {
       stopPointerTracking()
       overlapMonitor?.stop()
       menuBarMonitor?.stop()
+      menuBarAppearanceReader?.stop()
     }
     refreshDisplayClock()
   }

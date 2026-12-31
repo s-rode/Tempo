@@ -22,6 +22,7 @@ Path(sys.argv[2]).write_text(
     source.split(marker)[0]
     + (root / 'NotchOverlapMonitor.swift').read_text()
     + (root / 'NotchMenuBarMonitor.swift').read_text()
+    + (root / 'NotchMenuBarAppearanceReader.swift').read_text()
     + (root / 'NotchControllerSuppressionTests.swift').read_text()
 )
 PY

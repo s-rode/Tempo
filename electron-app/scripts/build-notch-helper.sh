@@ -11,6 +11,7 @@ INTERACTION_LAYOUT_SOURCE="${ROOT_DIR}/native-notch-helper/NotchInteractionLayou
 OVERLAP_POLICY_SOURCE="${ROOT_DIR}/native-notch-helper/NotchOverlapPolicy.swift"
 OVERLAP_MONITOR_SOURCE="${ROOT_DIR}/native-notch-helper/NotchOverlapMonitor.swift"
 MENU_BAR_MONITOR_SOURCE="${ROOT_DIR}/native-notch-helper/NotchMenuBarMonitor.swift"
+MENU_BAR_APPEARANCE_SOURCE="${ROOT_DIR}/native-notch-helper/NotchMenuBarAppearanceReader.swift"
 MODULE_CACHE="${ROOT_DIR}/.build/ModuleCache.noindex"
 SDK="$(xcrun --sdk macosx --show-sdk-path)"
 
@@ -20,7 +21,7 @@ mkdir -p "$MODULE_CACHE"
 plutil -create xml1 "$APP_DIR/Contents/Info.plist"
 
 CLANG_MODULE_CACHE_PATH="$MODULE_CACHE" SWIFTPM_MODULECACHE_OVERRIDE="$MODULE_CACHE" \
-  swiftc -O -target arm64-apple-macosx14.0 -sdk "$SDK" -framework AppKit -framework SwiftUI -framework Combine -o "$EXECUTABLE_DIR/Tempo Notch Helper" "$ANIMATION_POLICY_SOURCE" "$INTERACTION_LAYOUT_SOURCE" "$OVERLAP_POLICY_SOURCE" "$OVERLAP_MONITOR_SOURCE" "$MENU_BAR_MONITOR_SOURCE" "$SOURCE"
+  swiftc -O -target arm64-apple-macosx14.0 -sdk "$SDK" -framework AppKit -framework SwiftUI -framework Combine -o "$EXECUTABLE_DIR/Tempo Notch Helper" "$ANIMATION_POLICY_SOURCE" "$INTERACTION_LAYOUT_SOURCE" "$OVERLAP_POLICY_SOURCE" "$OVERLAP_MONITOR_SOURCE" "$MENU_BAR_MONITOR_SOURCE" "$MENU_BAR_APPEARANCE_SOURCE" "$SOURCE"
 
 /usr/libexec/PlistBuddy -c 'Add :CFBundleExecutable string Tempo Notch Helper' "$APP_DIR/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c 'Add :CFBundleIdentifier string com.tempo.local.notch-helper' "$APP_DIR/Contents/Info.plist"

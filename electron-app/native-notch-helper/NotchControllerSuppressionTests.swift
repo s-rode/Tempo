@@ -355,6 +355,32 @@ extension NotchOverlapMonitor {
   }
 }
 
+extension NotchMenuBarAppearanceReader {
+  /// The probe takes room in the menu bar, so it must never outlive a read.
+  @MainActor
+  static func testProbeLifetime() {
+    func expect(_ condition: @autoclosure () -> Bool, _ message: String) {
+      guard condition() else {
+        fputs("Menu bar appearance test failed: \(message)\n", stderr)
+        exit(1)
+      }
+    }
+    let reader = NotchMenuBarAppearanceReader { _ in }
+    expect(reader.probe == nil, "no status item before the first read")
+    reader.start()
+    expect(reader.probe != nil, "a read uses a status item")
+    RunLoop.current.run(until: Date().addingTimeInterval(1))
+    expect(reader.probe == nil, "the status item is removed after the read")
+    reader.start()
+    expect(reader.probe == nil, "starting twice does not read again")
+    reader.stop()
+    reader.start()
+    reader.stop()
+    expect(reader.probe == nil, "stopping during a read removes the status item")
+    print("Menu bar appearance tests passed")
+  }
+}
+
 @main
 struct NotchControllerSuppressionTestMain {
   @MainActor
@@ -367,5 +393,6 @@ struct NotchControllerSuppressionTestMain {
     NotchController.testPullBack()
     NotchController.testBatteryLifecycle()
     NotchOverlapMonitor.testBatteryLifecycle()
+    NotchMenuBarAppearanceReader.testProbeLifetime()
   }
 }
