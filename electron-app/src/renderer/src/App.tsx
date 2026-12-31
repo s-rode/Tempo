@@ -1,5 +1,4 @@
 import { requestEventsRefresh } from './lib/eventsRefresh'
-import { recategorizeRequest } from './lib/recategorizeRequest'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Category } from 'shared'
 import { DashboardView, type DayCommand } from './components/DashboardView'
@@ -528,14 +527,6 @@ export function MainAppContent() {
     },
     [recategorizeTarget, token, updateActivityCategoryMutation, prepareForegroundCorrection, toast]
   )
-
-  useEffect(() => {
-    if (!window.api?.onDisplayRecategorizePage) return
-    return window.api.onDisplayRecategorizePage((request: unknown) => {
-      const target = recategorizeRequest(request)
-      if (target) openRecategorizeDialog(target)
-    })
-  }, [openRecategorizeDialog])
 
   // The notch renderer is intentionally token-free. It asks this authenticated
   // renderer to perform the same exact-block mutation used by the dashboard.

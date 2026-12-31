@@ -65,11 +65,8 @@ const implemented: Record<string, (...args: any[]) => any> = {
   getDashboardVisibility: async () => true,
   getFloatingWindowVisibility: async () => true,
   getNotchHelperAvailability: async () => 'ready',
-  getMonitoringHealth: async () => ({ state: 'active', lastNativeDetectionAtMs: Date.now(), lastDeliveredAtMs: Date.now() }),
   getPermissionRequestStatus: async () => true,
   getPermissionStatus: async () => 1,
-  getPermissionsForTitleExtraction: async () => true,
-  getPermissionsForContentExtraction: async () => true,
   getChromeTrackingEnabled: async () => true,
   getSystemAccentColor: async () => null,
   getFirefoxCompanionStatus: async () => ({ connection: 'connected', lastPageAtMs: Date.now(), sinceMs: Date.now(), usingScreenCapture: false }),
@@ -78,10 +75,7 @@ const implemented: Record<string, (...args: any[]) => any> = {
   claimDistractionSound: async () => ({ allowed: false, retryAfterMs: 60_000 }),
   resumeAfterSystemSuspension: async () => ({ cleared: true, captureScheduled: true }),
   resumeManualTracking: async () => ({ cleared: true, captureScheduled: true }),
-  restartActivityMonitoring: async () => true,
-  openExternalUrl: (url: string) => window.open(url, '_blank', 'noopener'),
-  readFile: async () => new ArrayBuffer(0),
-  deleteFile: async () => undefined
+  restartActivityMonitoring: async () => true
 }
 
 window.api = new Proxy(implemented, {

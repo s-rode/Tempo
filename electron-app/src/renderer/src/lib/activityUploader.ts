@@ -1,6 +1,5 @@
 import { ActiveWindowDetails } from 'shared/dist/types.js'
 import { SYSTEM_EVENT_NAMES } from './constants'
-import { deleteLocalFile } from './localFiles'
 import { boundedActivityContent } from './activityCaptureState'
 
 // Define the type for the mutateAsync function we expect
@@ -40,7 +39,6 @@ interface EventData {
     | 'system_lock_initial'
     | null
   timestamp: number
-  screenshotS3Url?: string
   navigationFingerprint?: string | null
   pageCorrectionKey?: string | null
   monitoringCaptureId?: string
@@ -87,10 +85,6 @@ export const uploadActiveWindowEvent = async (
   }
 
   try {
-    if (!isSystemEvent && windowDetails.localScreenshotPath) {
-      await deleteLocalFile(windowDetails.localScreenshotPath)
-    }
-
     // Upload the event data
     return await mutateEvent(eventData)
   } catch (error) {

@@ -1,5 +1,5 @@
 import { ElectronAPI } from '@electron-toolkit/preload'
-import { ActiveWindowDetails, Category } from 'shared/dist/types.js'
+import { ActiveWindowDetails } from 'shared/dist/types.js'
 
 // Use the BaseElectronAPI type from electron-toolkit if available
 type BaseElectronAPI = ElectronAPI
@@ -83,7 +83,6 @@ declare global {
       refreshReminders: () => Promise<void>
       openReminders: () => Promise<void>
       onRemindersChanged: (callback: (contextChanged: boolean) => void) => () => void
-      onActiveWindowChanged: (callback: (details: ActiveWindowDetails) => void) => () => void // Return type for cleanup function
       onActivityCapture: (
         callback: (capture: {
           captureId: string
@@ -103,9 +102,6 @@ declare global {
         SERVER_URL: string
         CLIENT_SECRET?: string
       }>
-      // Define other methods of 'api' if you have them
-      readFile: (filePath: string) => Promise<ArrayBuffer>
-      deleteFile: (filePath: string) => Promise<void>
       getFloatingWindowVisibility: () => Promise<boolean>
       getNotchHelperAvailability: () => Promise<'starting' | 'ready' | 'unavailable'>
       retryNotchHelper: () => void
@@ -118,13 +114,6 @@ declare global {
       refreshCurrentActivity: () => Promise<boolean>
       setPomodoroTrayContext: (context: { pomodoroTimer: boolean; runActive: boolean }) => void
       getAppIconDataUrl: (appName: string) => Promise<string | null>
-      getMonitoringHealth: () => Promise<{
-        state: 'starting' | 'active' | 'paused' | 'degraded'
-        lastNativeDetectionAtMs?: number
-        lastDeliveredAtMs?: number
-        pendingCaptureId?: string
-        lastErrorCode?: string
-      }>
       getSystemAccentColor: () => Promise<string | null>
       setNativeTheme: (theme: 'light' | 'dark' | 'system') => void
       captureFirefoxNavigation: (state: {
@@ -168,7 +157,6 @@ declare global {
             | 'firefox-companion'
         ) => void
       ) => () => void
-      onDisplayRecategorizePage: (callback: (category: Category) => void) => () => void
       onFloatingRecategorizeRequest: (
         callback: (request: {
           requestId: string
@@ -207,7 +195,6 @@ declare global {
       claimDistractionSound: (
         intervalMs: number
       ) => Promise<import('shared').DistractionSoundPermit>
-      openExternalUrl: (url: string) => void
       openFirefoxRuntimeDebugging: () => Promise<string>
       copyFirefoxRuntimeDebuggingAddress: () => void
       revealFirefoxCompanionPackage: () => void
@@ -237,8 +224,6 @@ declare global {
       // Permission-related methods
       getPermissionRequestStatus: () => Promise<boolean>
       getPermissionStatus: (permissionType: PermissionType) => Promise<PermissionStatus>
-      getPermissionsForTitleExtraction: () => Promise<boolean>
-      getPermissionsForContentExtraction: () => Promise<boolean>
       requestPermission: (permissionType: PermissionType) => Promise<void>
       forceEnablePermissionRequests: () => Promise<void>
     }

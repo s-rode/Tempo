@@ -23,22 +23,7 @@ const userSchema = new mongoose.Schema({
     type: Date,
     default: Date.now,
   },
-  hasSubscription: { type: Boolean, default: false },
-  stripeCustomerId: { type: String },
-  exportActionUsageCount: { type: Number, default: 0 },
   hasCompletedOnboarding: { type: Boolean, default: false },
-  // Waitlist form data
-  waitlistData: {
-    firstName: { type: String },
-    lastName: { type: String },
-    jobTitle: { type: String },
-    companyName: { type: String },
-    workEmail: { type: String },
-    useCase: { type: String },
-    competitorExperience: { type: String },
-    submittedAt: { type: Date },
-  },
-  isWaitlisted: { type: Boolean, default: false },
   tokenVersion: {
     type: Number,
     default: 0,

@@ -111,7 +111,6 @@ const activeWindowEventSchema = new Schema({
   // repeating local inference or adding duplicate history.
   monitoringCaptureId: { type: String, default: null },
   timestamp: { type: Number, required: true, default: Date.now, index: true },
-  screenshotS3Url: { type: String },
   captureReason: {
     type: String,
     enum: [
