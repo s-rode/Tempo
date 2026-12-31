@@ -272,6 +272,7 @@ const api = {
         | 'next-day'
         | 'go-to-today'
         | 'firefox-companion'
+        | 'welcome'
     ) => void
   ) => {
     const listener = (
@@ -293,6 +294,7 @@ const api = {
         | 'next-day'
         | 'go-to-today'
         | 'firefox-companion'
+        | 'welcome'
     ) => callback(command)
     ipcRenderer.on('tempo-desktop-command', listener)
     return () => ipcRenderer.removeListener('tempo-desktop-command', listener)

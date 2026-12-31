@@ -88,6 +88,8 @@ window.api = new Proxy(implemented, {
   }
 }) as any
 
+// The desktop has its own introduction for visitors.
+localStorage.setItem('tempoOnboarding', 'done')
 window.process = { env: { NODE_ENV: 'production' } }
 // The desktop draws a blurred material behind the window, like macOS vibrancy.
 document.documentElement.classList.add('tempo-vibrancy')
