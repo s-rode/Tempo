@@ -29,6 +29,7 @@ import { isReusableFirefoxNavigationSource } from '../services/categorization/na
 import { ClassificationStatus } from '../services/categorization/provider';
 import { publicProcedure, router } from '../trpc';
 import { withTimeEntries } from '../services/timeEntries';
+import { deleteActivityEvents } from '../services/activityDeletion';
 import { verifyToken } from './auth';
 import { resumeAfterSystemCapture, setSystemSuspension } from '../services/focusRuntime';
 import {
@@ -1024,6 +1025,26 @@ export const activeWindowEventsRouter = router({
           code: 'INTERNAL_SERVER_ERROR',
           message: 'Failed to update the selected activity block.',
         });
+      }
+    }),
+
+  deleteActivity: publicProcedure
+    .input(
+      z.object({
+        token: z.string(),
+        eventIds: z
+          .array(z.string().refine((value) => mongoose.Types.ObjectId.isValid(value)))
+          .min(1)
+          .max(5000),
+      })
+    )
+    .mutation(async ({ input }) => {
+      const decoded = verifyToken(input.token);
+      try {
+        return await deleteActivityEvents(decoded.userId, input.eventIds);
+      } catch (error) {
+        console.error('Error deleting activity: details withheld to protect activity context.');
+        throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Failed to delete activity' });
       }
     }),
 

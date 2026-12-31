@@ -206,6 +206,11 @@ describe('day calendar blocks', () => {
     expect(distraction.rows).toHaveLength(1)
     expect(distraction.rows[0].label).toBe('Spring GDS')
     expect(distraction.rows[0].detail).toBe('Firefox · 2 times')
+    // Deleting a line removes every visit it sums, not just the longest one.
+    expect(distraction.rows[0].eventIds.sort()).toEqual(
+      [`Spring GDS:${at(6)}`, `Spring GDS:${at(11.4)}`].sort()
+    )
+    expect(work.rows[0].eventIds).toHaveLength(4)
   })
 
   test('the drawn fill folds slivers into calm bands that keep their mix', () => {
