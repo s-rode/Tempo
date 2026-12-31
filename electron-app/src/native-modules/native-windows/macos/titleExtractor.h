@@ -6,7 +6,7 @@
 
 /**
  * Controls whether permission dialogs should be shown to users
- * Call this with YES after onboarding is complete
+ * On by default
  * @param shouldRequest YES to enable permission requests, NO to disable
  */
 + (void)setShouldRequestPermissions:(BOOL)shouldRequest;

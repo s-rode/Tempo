@@ -35,7 +35,7 @@
     }
 
     if (![PermissionManager shouldRequestPermissions]) {
-        MyLog(@"[Browser Tab Brief] ⚠️  Permission requests disabled - skipping tab tracking during onboarding");
+        MyLog(@"[Browser Tab Brief] ⚠️  Permission requests disabled - skipping tab tracking");
         return nil;
     }
     

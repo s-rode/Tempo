@@ -41,8 +41,6 @@ interface Addon {
   setShouldRequestPermissions: (shouldRequest: boolean) => void
   getShouldRequestPermissions: () => boolean
   getPermissionStatus: (permissionType: number) => number
-  hasPermissionsForTitleExtraction: () => boolean
-  hasPermissionsForContentExtraction: () => boolean
   requestPermission: (permissionType: number) => void
 }
 
@@ -199,7 +197,7 @@ class NativeWindows {
 
   /**
    * Controls whether permission dialogs should be shown to users
-   * Call this with true after onboarding is complete
+   * On by default
    */
   public setShouldRequestPermissions(shouldRequest: boolean): void {
     addon.setShouldRequestPermissions(shouldRequest)
@@ -219,20 +217,6 @@ class NativeWindows {
    */
   public getPermissionStatus(permissionType: PermissionType): PermissionStatus {
     return addon.getPermissionStatus(permissionType) as PermissionStatus
-  }
-
-  /**
-   * Checks if the app has permissions for title extraction
-   */
-  public hasPermissionsForTitleExtraction(): boolean {
-    return addon.hasPermissionsForTitleExtraction()
-  }
-
-  /**
-   * Checks if the app has permissions for content extraction
-   */
-  public hasPermissionsForContentExtraction(): boolean {
-    return addon.hasPermissionsForContentExtraction()
   }
 
   /**

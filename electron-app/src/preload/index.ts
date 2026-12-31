@@ -1,6 +1,6 @@
 import { electronAPI } from '@electron-toolkit/preload'
 import { contextBridge, ipcRenderer } from 'electron'
-import { ActiveWindowDetails, Category } from 'shared/dist/types.js'
+import { ActiveWindowDetails } from 'shared/dist/types.js'
 
 type FirefoxCompanionStatusSnapshot = {
   connection: 'connected' | 'disconnected' | 'never_connected'
@@ -64,7 +64,6 @@ const api = {
     ipcRenderer.on('reminders-changed', listener)
     return () => ipcRenderer.removeListener('reminders-changed', listener)
   },
-  openExternalUrl: (url: string) => ipcRenderer.send('open-external-url', url),
   openFirefoxRuntimeDebugging: (): Promise<string> =>
     ipcRenderer.invoke('open-firefox-runtime-debugging'),
   copyFirefoxRuntimeDebuggingAddress: () =>
@@ -72,15 +71,6 @@ const api = {
   revealFirefoxCompanionPackage: () => ipcRenderer.send('reveal-firefox-companion-package'),
   hasSignedFirefoxCompanion: (): Promise<boolean> =>
     ipcRenderer.invoke('has-signed-firefox-companion'),
-  onActiveWindowChanged: (callback: (details: ActiveWindowDetails) => void) => {
-    const listener = (_event: Electron.IpcRendererEvent, details: ActiveWindowDetails) =>
-      callback(details)
-    ipcRenderer.on('active-window-changed', listener)
-    // Return a cleanup function
-    return () => {
-      ipcRenderer.removeListener('active-window-changed', listener)
-    }
-  },
   onActivityCapture: (
     callback: (capture: {
       captureId: string
@@ -116,7 +106,6 @@ const api = {
   getAudioDataUrl: (sound?: import('shared').DistractionSoundId) => ipcRenderer.invoke('get-audio-data-url', sound),
   claimDistractionSound: (intervalMs: number) =>
     ipcRenderer.invoke('claim-distraction-sound', intervalMs),
-  logToFile: (message: string, data?: object) => ipcRenderer.send('log-to-file', message, data),
   showNotification: (
     options:
       | {
@@ -141,17 +130,6 @@ const api = {
     ipcRenderer.send('show-notification', options)
   },
   getEnvVariables: () => ipcRenderer.invoke('get-env-vars'),
-  readFile: (filePath: string) => ipcRenderer.invoke('read-file', filePath),
-  deleteFile: (filePath: string) => ipcRenderer.invoke('delete-file', filePath),
-  onDisplayRecategorizePage: (callback: (categoryDetails?: Category) => void) => {
-    const listener = (_event: Electron.IpcRendererEvent, categoryDetails?: Category) =>
-      callback(categoryDetails)
-    ipcRenderer.on('display-recategorize-page', listener)
-    // Return a cleanup function
-    return () => {
-      ipcRenderer.removeListener('display-recategorize-page', listener)
-    }
-  },
   onFloatingRecategorizeRequest: (
     callback: (request: {
       requestId: string
@@ -217,6 +195,9 @@ const api = {
     ipcRenderer.invoke('resume-after-system-suspension'),
   resumeManualTracking: (): Promise<{ cleared: boolean; captureScheduled: boolean }> =>
     ipcRenderer.invoke('resume-manual-tracking'),
+  getOpenAtLogin: (): Promise<boolean> => ipcRenderer.invoke('get-open-at-login'),
+  setOpenAtLogin: (enabled: boolean): Promise<boolean> =>
+    ipcRenderer.invoke('set-open-at-login', enabled),
   getChromeTrackingEnabled: (): Promise<boolean> => ipcRenderer.invoke('get-chrome-tracking-enabled'),
   setChromeTrackingEnabled: (enabled: boolean): Promise<boolean> =>
     ipcRenderer.invoke('set-chrome-tracking-enabled', enabled),
@@ -225,7 +206,6 @@ const api = {
     ipcRenderer.send('pomodoro-tray-context', context),
   getAppIconDataUrl: (appName: string): Promise<string | null> =>
     ipcRenderer.invoke('get-app-icon-data-url', appName),
-  getMonitoringHealth: () => ipcRenderer.invoke('get-monitoring-health'),
   getSystemAccentColor: (): Promise<string | null> => ipcRenderer.invoke('get-system-accent-color'),
   setNativeTheme: (theme: 'light' | 'dark' | 'system') => ipcRenderer.send('set-native-theme', theme),
   captureFirefoxNavigation: (state: {
@@ -323,10 +303,6 @@ const api = {
     ipcRenderer.invoke('get-permission-request-status'),
   getPermissionStatus: (permissionType: PermissionType): Promise<PermissionStatus> =>
     ipcRenderer.invoke('get-permission-status', permissionType),
-  getPermissionsForTitleExtraction: (): Promise<boolean> =>
-    ipcRenderer.invoke('get-permissions-for-title-extraction'),
-  getPermissionsForContentExtraction: (): Promise<boolean> =>
-    ipcRenderer.invoke('get-permissions-for-content-extraction'),
   requestPermission: (permissionType: PermissionType): Promise<void> =>
     ipcRenderer.invoke('request-permission', permissionType),
   forceEnablePermissionRequests: (): Promise<void> =>

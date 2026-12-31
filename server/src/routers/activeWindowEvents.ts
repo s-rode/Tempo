@@ -115,7 +115,6 @@ const activeWindowEventInputSchema = z.object({
     .optional()
     .nullable(),
   timestamp: z.number(),
-  screenshotS3Url: z.string().optional().nullable(),
   navigationFingerprint: z
     .string()
     .regex(/^[a-f0-9]{64}$/)
@@ -246,7 +245,6 @@ export const activeWindowEventsRouter = router({
       contentCaptureStatus,
       captureReason,
       timestamp,
-      screenshotS3Url,
       navigationFingerprint,
       pageCorrectionKey,
       monitoringCaptureId,
@@ -364,7 +362,6 @@ export const activeWindowEventsRouter = router({
       activitySummary: categorizationResult.activitySummary,
       captureReason,
       timestamp,
-      screenshotS3Url,
       navigationFingerprint,
       goalSnapshot: categorizationResult.goalSnapshot,
       classificationBasis: categorizationResult.classificationBasis,

@@ -15,7 +15,6 @@ import {
 import fs from 'fs/promises'
 import { existsSync } from 'fs'
 import { join } from 'path'
-import { Category } from 'shared/dist/types'
 import icon from '../../resources/icon.png?asset'
 import { nativeWindows, PermissionType } from '../native-modules/native-windows'
 import { logMainToFile } from './logging'
@@ -112,27 +111,16 @@ export function registerIpcHandlers(
       application: episode.application
     })
   })
-  ipcMain.on('hide-floating-window', () => {
-    notchHelper.hide()
-  })
-
   ipcMain.on('show-floating-window', () => {
     if (notchHelper.state === 'unavailable') notchHelper.retry()
     else notchHelper.show()
   })
 
-  ipcMain.handle('set-open-at-login', (_event, enable: boolean) => {
-    if (process.platform === 'darwin') {
-      app.setLoginItemSettings({
-        openAtLogin: enable,
-        openAsHidden: true
-      })
-    }
-  })
-
-  ipcMain.handle('enable-permission-requests', () => {
-    logMainToFile('Enabling permission requests after onboarding completion')
-    nativeWindows.setShouldRequestPermissions(true)
+  ipcMain.handle('get-open-at-login', () => app.getLoginItemSettings().openAtLogin)
+  ipcMain.handle('set-open-at-login', (_event, enable: unknown) => {
+    app.setLoginItemSettings({ openAtLogin: enable === true, openAsHidden: true })
+    // macOS has the last word, so report what it actually stored.
+    return app.getLoginItemSettings().openAtLogin
   })
 
   // Permission-related IPC handlers
@@ -142,14 +130,6 @@ export function registerIpcHandlers(
 
   ipcMain.handle('get-permission-status', (_event, permissionType: PermissionType) => {
     return nativeWindows.getPermissionStatus(permissionType)
-  })
-
-  ipcMain.handle('get-permissions-for-title-extraction', () => {
-    return nativeWindows.hasPermissionsForTitleExtraction()
-  })
-
-  ipcMain.handle('get-permissions-for-content-extraction', () => {
-    return nativeWindows.hasPermissionsForContentExtraction()
   })
 
   ipcMain.handle('request-permission', (_event, permissionType: PermissionType) => {
@@ -166,10 +146,6 @@ export function registerIpcHandlers(
   // `.dark` class, so an explicit in-app theme has to reach nativeTheme.
   ipcMain.on('set-native-theme', (_event, theme: unknown) => {
     if (theme === 'light' || theme === 'dark' || theme === 'system') nativeTheme.themeSource = theme
-  })
-
-  ipcMain.on('open-external-url', (_event, url: string) => {
-    shell.openExternal(url)
   })
 
   // `about:` is an internal Firefox address, not an operating-system URL
@@ -241,7 +217,6 @@ export function registerIpcHandlers(
       return null
     }
   })
-  ipcMain.handle('get-monitoring-health', () => monitoring.getHealth())
   ipcMain.handle('get-system-accent-color', () => {
     if (process.platform !== 'darwin') return null
     const hex = systemPreferences.getAccentColor()
@@ -265,10 +240,6 @@ export function registerIpcHandlers(
     }
   )
 
-  ipcMain.on('log-to-file', (_event, _message: string, _data?: object) => {
-    // logRendererToFile(message, data)
-  })
-
   ipcMain.handle('get-env-vars', () => ({
     isDev: is.dev,
     LOCAL_MODE: true,
@@ -286,51 +257,9 @@ export function registerIpcHandlers(
     }
   })
 
-  ipcMain.handle('read-file', async (_event, filePath: string) => {
-    try {
-      const buffer = await fs.readFile(filePath)
-      return buffer
-    } catch (error) {
-      console.error('Error reading file:', error)
-      throw error
-    }
-  })
-
-  ipcMain.handle('delete-file', async (_event, filePath: string) => {
-    try {
-      await fs.unlink(filePath)
-    } catch (error) {
-      console.error('Error deleting file via IPC:', error)
-    }
-  })
-
   ipcMain.on('update-floating-window-status', (_event, data: FloatingStatusUpdate) => {
     notchHelper.updateStatus(data)
   })
-
-  ipcMain.on('request-recategorize-view', (_event, categoryDetails?: Category) => {
-    if (windows.mainWindow) {
-      windows.mainWindow.show()
-      windows.mainWindow.focus()
-
-      if (windows.mainWindow.isMinimized()) {
-        windows.mainWindow.restore()
-      }
-      windows.mainWindow.webContents.send('display-recategorize-page', categoryDetails)
-    } else {
-      console.error(
-        'Main Process: ERROR: mainWindow is not available when "request-recategorize-view" was received.'
-      )
-    }
-  })
-
-  ipcMain.on(
-    'request-floating-recategorization',
-    (_event, request: { requestId: string; eventIds: string[]; newCategoryId: string }) => {
-      if (!windows.mainWindow || !request?.requestId || request.eventIds.length === 0) return
-      windows.mainWindow.webContents.send('floating-recategorize-request', request)
-    }
-  )
 
   ipcMain.on(
     'floating-recategorize-result',
@@ -338,13 +267,6 @@ export function registerIpcHandlers(
       notchHelper.sendRecategorizeResult(result)
     }
   )
-
-  ipcMain.on('open-main-app-window', () => {
-    if (windows.mainWindow) {
-      windows.mainWindow.show()
-      windows.mainWindow.focus()
-    }
-  })
 
   ipcMain.on('show-notification', (_event, request: DesktopNotificationRequest) => {
     if (!request || typeof request.title !== 'string' || typeof request.body !== 'string') return
@@ -421,10 +343,6 @@ export function registerIpcHandlers(
       logMainToFile('Notifications not supported on this system.')
     }
   })
-
-  // This is a workaround for the main window's webContents being unavailable
-  // when the renderer is ready.
-  ipcMain.on('ping', () => console.log('pong'))
 
   windows.mainWindow?.webContents.setWindowOpenHandler(({ url }) => {
     shell.openExternal(url)

@@ -9,6 +9,7 @@ import { ClassificationLearningSettings } from '../components/settings/Classific
 import { ClassifierStrictnessSettings } from '../components/settings/ClassifierStrictnessSettings'
 import DistractionSoundSettings from '../components/settings/DistractionSoundSettings'
 import { FocusComparisonSettings } from '../components/settings/FocusComparisonSettings'
+import { OpenAtLoginSettings } from '../components/settings/OpenAtLoginSettings'
 import { PermissionsStatus } from '../components/settings/PermissionsStatus'
 import { PlanningSettings } from '../components/settings/PlanningSettings'
 import { PlanningSourceSettings } from '../components/settings/PlanningSourceSettings'
@@ -58,13 +59,11 @@ const storedPane = (): Pane => {
 let handledPlanningRequest = 0
 
 interface SettingsPageProps {
-  onResetOnboarding: () => void
   onRestartMonitoring: () => void
   planningOpenRequest?: number
 }
 
 export function SettingsPage({
-  onResetOnboarding,
   onRestartMonitoring,
   planningOpenRequest = 0
 }: SettingsPageProps) {
@@ -103,6 +102,7 @@ export function SettingsPage({
         {pane === 'general' && (
           <>
             <SettingsSection title="General">
+              <OpenAtLoginSettings />
               <ThemeSwitcher />
               <FocusComparisonSettings />
             </SettingsSection>
@@ -118,15 +118,6 @@ export function SettingsPage({
                 control={
                   <Button variant="glass" size="compact" onClick={onRestartMonitoring}>
                     Restart
-                  </Button>
-                }
-              />
-              <SettingsRow
-                title="Onboarding"
-                description="Run the setup again to review your plan and permissions."
-                control={
-                  <Button variant="glass" size="compact" onClick={onResetOnboarding}>
-                    Run Setup…
                   </Button>
                 }
               />

@@ -62,7 +62,7 @@
 + (NSString*)extractTitleUsingAppleScript:(NSString*)appName {
     // Check if permission requests are enabled before executing AppleScript
     if (![PermissionManager shouldRequestPermissions]) {
-        MyLog(@"🍎 AppleScript approach skipped - permission requests disabled during onboarding");
+        MyLog(@"🍎 AppleScript approach skipped - permission requests disabled");
         return nil;
     }
 

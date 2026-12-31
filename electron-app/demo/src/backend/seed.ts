@@ -232,7 +232,6 @@ export async function seedDemo(): Promise<void> {
   localStorage.setItem('accessToken', token)
   localStorage.setItem('refreshToken', login.refreshToken)
   const userId = login.user.id
-  await caller.auth.markOnboardingComplete({ token })
   await caller.user.updateElectronAppSettings({ token, theme: 'system', lightStyle: 'sage-glass', darkStyle: 'sage-solid', playDistractionSound: false, showDistractionNotifications: false, pullBackAfterSeconds: 15 } as any)
   await caller.planner.setSource({ token, source: 'planner' })
   // Carry-over normally starts the day the planner is switched on; the sample history is older.
