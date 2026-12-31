@@ -3,7 +3,6 @@ dotenv.config({ path: '.env.local' });
 process.env.TEMPO_LOCAL_MODE = 'true';
 
 import * as trpcExpress from '@trpc/server/adapters/express';
-import cors from 'cors';
 import express from 'express';
 import mongoose from 'mongoose';
 import { TEMPO_LOCAL_SERVER_API_VERSION } from '../../shared/types';
@@ -12,6 +11,7 @@ import { User as UserModel } from './models/user';
 import { warmLocalClassificationModel } from './services/categorization/provider';
 import { initializeFocusRuntimeScheduler } from './services/focusRuntimeScheduler';
 import { persistSystemBoundary, systemBoundarySchema } from './services/systemBoundary';
+import { rejectForeignOrigins, requireClientSecret, tempoCors } from './lib/localAccess';
 import { publicProcedure, router } from './trpc';
 import { calendarPauseSchema, setCalendarPause } from './services/calendarPause';
 import { clearStaleSystemSuspensionIfPresent } from './services/focusRuntime';
@@ -52,21 +52,8 @@ const app = express();
 const isLocalMode = true;
 const HOST = '127.0.0.1';
 
-// Add security headers and CORS first
-app.use((req, res, next) => {
-  res.setHeader('Access-Control-Allow-Credentials', 'true');
-  res.setHeader('Access-Control-Allow-Origin', req.headers.origin || '*');
-  next();
-});
-
-app.use(
-  cors({
-    origin: true,
-    credentials: true,
-    methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'Origin', 'Accept'],
-  })
-);
+// Websites share this Mac's loopback address, so refuse them before anything else.
+app.use(rejectForeignOrigins, tempoCors);
 
 app.get('/health', async (_req, res) => {
   const mongoReady = mongoose.connection.readyState === 1;
@@ -96,6 +83,7 @@ app.get('/health', async (_req, res) => {
   });
 });
 
+app.use('/trpc', requireClientSecret(process.env.TEMPO_CLIENT_SECRET));
 app.use(express.json({ limit: '20mb' }));
 
 // Activity payloads can be several MB. Never let Chromium write them to its

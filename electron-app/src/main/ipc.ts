@@ -1,3 +1,4 @@
+import { localClientSecret } from './localServer'
 import { runtime } from './runtime'
 import { RelevanceCheckCoordinator } from './relevanceCheckCoordinator'
 import { is } from '@electron-toolkit/utils'
@@ -272,7 +273,8 @@ export function registerIpcHandlers(
     isDev: is.dev,
     LOCAL_MODE: true,
     REMINDERS_AVAILABLE: process.platform === 'darwin',
-    SERVER_URL: runtime.serverUrl
+    SERVER_URL: runtime.serverUrl,
+    CLIENT_SECRET: localClientSecret
   }))
 
   ipcMain.handle('get-audio-data-url', async (_event, sound?: unknown) => {

@@ -1,12 +1,12 @@
 import { createTRPCProxyClient, httpBatchLink } from '@trpc/client'
 import type { AppRouter } from '../../../../../server/src/index'
-import { localServerUrl } from './serverConnection'
+import { localServerHeaders, localServerUrl } from './serverConnection'
 
 export async function refreshAccessToken(): Promise<string> {
   const refreshToken = localStorage.getItem('refreshToken')
   if (!refreshToken) throw new Error('No local refresh session is available.')
   const client = createTRPCProxyClient<AppRouter>({
-    links: [httpBatchLink({ url: `${localServerUrl()}/trpc` })]
+    links: [httpBatchLink({ url: `${localServerUrl()}/trpc`, headers: localServerHeaders })]
   })
   try {
     const response = await client.auth.refreshToken.mutate({ refreshToken })

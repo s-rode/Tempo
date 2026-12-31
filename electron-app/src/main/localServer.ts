@@ -14,6 +14,9 @@ import {
 let localServerProcess: ChildProcess | null = null
 const execFileAsync = promisify(execFile)
 
+/** Lets only this launch's window use the server's API. Separate from the internal secret below. */
+export const localClientSecret = randomBytes(32).toString('base64url')
+
 function localRuntimeSecret(): string {
   const runtimeDir = runtime.runtimeDir
   const secretPath = join(runtimeDir, 'jwt-secret')
@@ -148,7 +151,8 @@ export async function ensureLocalServer(): Promise<boolean> {
       OLLAMA_NUM_PREDICT: process.env.OLLAMA_NUM_PREDICT || '128',
       AUTH_SECRET: localRuntimeSecret(),
       REFRESH_SECRET: localRuntimeSecret(),
-      TEMPO_MIGRATION_TOKEN: localRuntimeSecret()
+      TEMPO_MIGRATION_TOKEN: localRuntimeSecret(),
+      TEMPO_CLIENT_SECRET: localClientSecret
     },
     stdio: 'pipe'
   })
