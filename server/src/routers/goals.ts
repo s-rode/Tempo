@@ -34,6 +34,9 @@ const persistedTask = z.object({
   // Planner links survive an undo of a delete made from Today's Plan.
   goalId: z.string().uuid().nullable().optional(),
   carriedFromDateKey: z.string().max(10).nullable().optional(),
+  waitingSinceDateKey: z.string().max(10).nullable().optional(),
+  missedDays: z.number().int().min(0).nullable().optional(),
+  returnedDateKey: z.string().max(10).nullable().optional(),
   routineId: z.string().uuid().nullable().optional(),
 });
 
