@@ -3,6 +3,7 @@ import { useAuth } from '../../contexts/AuthContext'
 import { toast } from '../../hooks/use-toast'
 import { scheduleGoalProfileRefresh } from '../../lib/goalProfileRefresh'
 import {
+  BACKLOG,
   dateFromKey,
   moveTaskInWeek,
   repeatLabel,
@@ -16,6 +17,9 @@ import { ToastAction } from '../ui/toast'
 
 /** A task that was just added without a goal, waiting for one to be picked. */
 export type GoalPrompt = { task: PlannerTask; dateKey: string; scope: string }
+
+/** The task being dragged and where it came from; shared by all planner views. */
+export type TaskDrag = { task: PlannerTask; dateKey: string }
 
 type ContextResult = {
   effectiveContextChanged: boolean
@@ -37,6 +41,7 @@ export function usePlanner(weekStartKey?: string) {
   // field being replaced (the empty queue turns into a list on the first task).
   const [goalPrompt, setGoalPrompt] = useState<GoalPrompt | null>(null)
   const dismissGoalPrompt = useCallback(() => setGoalPrompt(null), [])
+  const [firstStepFor, askFirstStep] = useState<TaskDrag | null>(null)
   const { data: rememberedGoals } = trpc.planner.getRememberedGoals.useQuery(auth, {
     enabled: !!token,
     staleTime: 60_000
@@ -90,6 +95,10 @@ export function usePlanner(weekStartKey?: string) {
   const move = trpc.planner.moveTask.useMutation({
     onSuccess: settled,
     onError: failed('Could not move the task')
+  })
+  const firstStep = trpc.planner.addFirstStep.useMutation({
+    onSuccess: settled,
+    onError: failed('Could not add the first step')
   })
   // Upcoming copies of repeating tasks are previews: changes to them go to
   // the repeating task, and moving one makes it a real task.
@@ -152,7 +161,7 @@ export function usePlanner(weekStartKey?: string) {
         const routineId = task.routineId
         moveCopy.mutate(
           // Moved from the menu or keyboard, it keeps its place at the top of the day.
-          { ...auth, routineId, fromDateKey, toDateKey, toIndex: toIndex >= 999 ? 0 : toIndex },
+          { ...auth, routineId, fromDateKey, toDateKey, toIndex: toIndex >= 500 ? 0 : toIndex },
           {
             onSuccess: (outcome) => {
               if (options.undoable === false) return
@@ -183,14 +192,20 @@ export function usePlanner(weekStartKey?: string) {
         {
           onSuccess: () => {
             if (options.undoable === false) return
-            offerUndo(fromDateKey === toDateKey ? 'Queue order changed' : 'Task moved', () =>
-              move.mutate({
-                ...auth,
-                taskId: task.id,
-                fromDateKey: toDateKey,
-                toDateKey: fromDateKey,
-                toIndex: options.fromIndex ?? task.position
-              })
+            offerUndo(
+              fromDateKey === toDateKey
+                ? 'Queue order changed'
+                : toDateKey === BACKLOG
+                  ? 'Moved to the backlog'
+                  : 'Task moved',
+              () =>
+                move.mutate({
+                  ...auth,
+                  taskId: task.id,
+                  fromDateKey: toDateKey,
+                  toDateKey: fromDateKey,
+                  toIndex: options.fromIndex ?? task.position
+                })
             )
           }
         }
@@ -198,6 +213,49 @@ export function usePlanner(weekStartKey?: string) {
     },
     [auth.token, weekStartKey, move, moveCopy, remove, skip, offerUndo, utils]
   )
+
+  /** Plans several backlog tasks for today in one go, undone in one go too. */
+  const addAllToToday = async (tasks: PlannerTask[], todayKey: string) => {
+    const shift = (from: string, to: string) => async () => {
+      for (const task of tasks)
+        await move.mutateAsync({
+          ...auth,
+          taskId: task.id,
+          fromDateKey: from,
+          toDateKey: to,
+          toIndex: 500
+        })
+    }
+    try {
+      await shift(BACKLOG, todayKey)()
+    } catch {
+      return // The failed move has said so itself.
+    }
+    offerUndo(
+      tasks.length === 1 ? 'Task added to today' : `${tasks.length} tasks added to today`,
+      () => void shift(todayKey, BACKLOG)().catch(() => undefined)
+    )
+  }
+
+  /** Puts a small step at the front of today; the task itself waits in the backlog. */
+  const addFirstStep = (task: PlannerTask, dateKey: string, text: string) =>
+    firstStep.mutate(
+      { ...auth, dateKey, taskId: task.id, text },
+      {
+        onSuccess: (outcome) =>
+          offerUndo('First step added to today', () => {
+            remove.mutate({ ...auth, dateKey: outcome.todayKey, taskId: outcome.result.id })
+            if (dateKey !== BACKLOG)
+              move.mutate({
+                ...auth,
+                taskId: task.id,
+                fromDateKey: BACKLOG,
+                toDateKey: dateKey,
+                toIndex: task.position
+              })
+          })
+      }
+    )
 
   const setCompleted = (task: PlannerTask, dateKey: string, completed: boolean) => {
     // An upcoming copy can't be done before its day comes.
@@ -294,6 +352,10 @@ export function usePlanner(weekStartKey?: string) {
     addTask,
     updateTask,
     moveTask,
+    addAllToToday,
+    addFirstStep,
+    firstStepFor,
+    askFirstStep,
     setCompleted,
     setRepeat,
     deleteTask,

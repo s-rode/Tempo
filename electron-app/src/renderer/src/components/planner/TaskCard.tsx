@@ -1,8 +1,10 @@
 import {
   ArrowRight,
+  ArrowUpToLine,
+  CalendarPlus,
   Check,
   Clock,
-  CornerDownRight,
+  Footprints,
   MoreHorizontal,
   Pencil,
   Play,
@@ -13,11 +15,13 @@ import {
 } from 'lucide-react'
 import { KeyboardEvent, ReactElement, ReactNode, useEffect, useRef, useState } from 'react'
 import {
+  BACKLOG,
   addDays,
   goalColorVar,
   relativeDayLabel,
   repeatLabel,
-  shortWeekday,
+  waitingLabel,
+  waitingLevel,
   weekStartOf,
   type PlannerGoal,
   type PlannerTask,
@@ -96,6 +100,9 @@ export function TaskCard({
   const goal = goals.find((entry) => entry.id === task.goalId) || null
   const isToday = dateKey === todayKey
   const isPast = dateKey < todayKey
+  const inBacklog = dateKey === BACKLOG
+  const waiting = waitingLevel(task, todayKey)
+  const waitingText = waitingLabel(task, todayKey)
   const activeGoals = goals.filter(
     (entry) => entry.completedAtMs === null || entry.id === task.goalId
   )
@@ -119,7 +126,7 @@ export function TaskCard({
     { key: nextMonday, label: 'Next Week' }
   ].filter((entry) => entry.key !== dateKey)
   const weekDays = Array.from({ length: 7 }, (_, offset) =>
-    addDays(weekStartOf(dateKey < todayKey ? todayKey : dateKey), offset)
+    addDays(weekStartOf(isPast || inBacklog ? todayKey : dateKey), offset)
   ).filter(
     (key) => key >= todayKey && key !== dateKey && !destinations.some((entry) => entry.key === key)
   )
@@ -139,14 +146,19 @@ export function TaskCard({
     if (event.key === 'Backspace' || event.key === 'Delete')
       return handle(() => planner.deleteTask(task, dateKey))
     if (done) return
+    if (inBacklog) {
+      if (event.altKey && (event.key === 'ArrowRight' || event.key === 'ArrowLeft'))
+        handle(() => moveTo(todayKey, 500))
+      return
+    }
     if (event.altKey && event.key === 'ArrowUp' && index > 0)
       return handle(() => moveTo(dateKey, index - 1))
     if (event.altKey && event.key === 'ArrowDown' && index < openCount - 1)
       return handle(() => moveTo(dateKey, index + 1))
     if (event.altKey && event.key === 'ArrowRight')
-      return handle(() => moveTo(addDays(dateKey < todayKey ? todayKey : dateKey, 1), 999))
+      return handle(() => moveTo(addDays(dateKey < todayKey ? todayKey : dateKey, 1), 500))
     if (event.altKey && event.key === 'ArrowLeft' && addDays(dateKey, -1) >= todayKey)
-      return handle(() => moveTo(addDays(dateKey, -1), 999))
+      return handle(() => moveTo(addDays(dateKey, -1), 500))
   }
 
   return (
@@ -163,6 +175,7 @@ export function TaskCard({
         inFocus && 'is-in-focus',
         dragging && 'is-dragging',
         upcoming && 'is-upcoming',
+        waiting === 2 && 'is-overdue',
         menuOpen && 'is-menu-open'
       )}
       style={{ ['--goal' as string]: goalColorVar(goal?.color) }}
@@ -177,7 +190,7 @@ export function TaskCard({
       onContextMenu={(event) => {
         if (!editing) menu.openAtPointer(event)
       }}
-      aria-label={`${task.text}${goal ? `, goal ${goal.title}` : ''}${task.repeat ? `, repeats ${repeatLabel(task.repeat, task.repeatFromDateKey || dateKey).replace(/^Every/, 'every')}` : ''}${done ? ', completed' : ''}${upcoming ? ', added when the day comes' : ''}`}
+      aria-label={`${task.text}${goal ? `, goal ${goal.title}` : ''}${task.repeat ? `, repeats ${repeatLabel(task.repeat, task.repeatFromDateKey || dateKey).replace(/^Every/, 'every')}` : ''}${waitingText ? `, ${waitingText.replace(' · ', ', ')}` : ''}${done ? ', completed' : ''}${upcoming ? ', added when the day comes' : ''}`}
       title={upcoming ? 'Repeating task, added to this day when it comes' : undefined}
     >
       {lead}
@@ -225,7 +238,7 @@ export function TaskCard({
             {task.text}
           </p>
         )}
-        {(goal || task.estimatedMinutes || task.carriedFromDateKey || task.repeat || inFocus) && (
+        {(goal || task.estimatedMinutes || waitingText || task.repeat || inFocus) && (
           <div className="planner-task-meta">
             {inFocus && (
               <span className="planner-task-live">
@@ -246,13 +259,10 @@ export function TaskCard({
                 {repeatLabel(task.repeat, task.repeatFromDateKey || dateKey, true)}
               </span>
             )}
-            {task.carriedFromDateKey && !done && (
-              <span
-                className="planner-task-carried"
-                title={`Planned for ${relativeDayLabel(task.carriedFromDateKey, todayKey)} and carried over`}
-              >
-                <CornerDownRight size={10} aria-hidden="true" />
-                {shortWeekday(task.carriedFromDateKey)}
+            {waitingText && (
+              <span className="planner-task-waiting" data-level={waiting}>
+                {waiting > 0 && <Clock size={10} aria-hidden="true" />}
+                {waitingText}
               </span>
             )}
           </div>
@@ -268,6 +278,17 @@ export function TaskCard({
             onClick={onStart}
           >
             <Play size={12} fill="currentColor" aria-hidden="true" />
+          </button>
+        )}
+        {inBacklog && (
+          <button
+            type="button"
+            className="planner-icon-button"
+            aria-label={`Add ${task.text} to today`}
+            title="Add to today (⌥→)"
+            onClick={() => moveTo(todayKey, 500)}
+          >
+            <CalendarPlus size={13} aria-hidden="true" />
           </button>
         )}
         <button
@@ -298,11 +319,31 @@ export function TaskCard({
               <DropdownMenuSeparator />
             </>
           )}
+          {inBacklog && (
+            <>
+              <DropdownMenuItem onSelect={() => moveTo(todayKey, 500)}>
+                <CalendarPlus size={14} />
+                Add to Today
+                <DropdownMenuShortcut>⌥→</DropdownMenuShortcut>
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => moveTo(todayKey, 0)}>
+                <ArrowUpToLine size={14} />
+                Do First Today
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+            </>
+          )}
           {!upcoming && (
             <DropdownMenuItem onSelect={() => planner.setCompleted(task, dateKey, !done)}>
               {done ? <Undo2 size={14} /> : <Check size={14} />}
               {done ? 'Mark as Not Done' : 'Mark as Done'}
               <DropdownMenuShortcut>Space</DropdownMenuShortcut>
+            </DropdownMenuItem>
+          )}
+          {!done && !upcoming && !inFocus && (
+            <DropdownMenuItem onSelect={() => planner.askFirstStep({ task, dateKey })}>
+              <Footprints size={14} />
+              Smaller First Step…
             </DropdownMenuItem>
           )}
           <DropdownMenuItem onSelect={() => window.setTimeout(() => setEditing(true), 0)}>
@@ -360,35 +401,37 @@ export function TaskCard({
               </DropdownMenuRadioGroup>
             </DropdownMenuSubContent>
           </DropdownMenuSub>
-          <DropdownMenuSub>
-            <DropdownMenuSubTrigger>
-              <Repeat size={14} />
-              Repeat
-            </DropdownMenuSubTrigger>
-            <DropdownMenuSubContent className="min-w-[180px]">
-              <DropdownMenuRadioGroup
-                value={task.repeat || ''}
-                onValueChange={(value) =>
-                  planner.setRepeat(task, dateKey, (value || null) as RepeatRule | null)
-                }
-              >
-                <DropdownMenuRadioItem value="">Never</DropdownMenuRadioItem>
-                <DropdownMenuSeparator />
-                {REPEATS.map((rule) => (
-                  <DropdownMenuRadioItem key={rule} value={rule}>
-                    {repeatLabel(
-                      rule,
-                      rule === task.repeat && task.repeatFromDateKey
-                        ? task.repeatFromDateKey
-                        : isPast
-                          ? todayKey
-                          : dateKey
-                    )}
-                  </DropdownMenuRadioItem>
-                ))}
-              </DropdownMenuRadioGroup>
-            </DropdownMenuSubContent>
-          </DropdownMenuSub>
+          {!inBacklog && (
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger>
+                <Repeat size={14} />
+                Repeat
+              </DropdownMenuSubTrigger>
+              <DropdownMenuSubContent className="min-w-[180px]">
+                <DropdownMenuRadioGroup
+                  value={task.repeat || ''}
+                  onValueChange={(value) =>
+                    planner.setRepeat(task, dateKey, (value || null) as RepeatRule | null)
+                  }
+                >
+                  <DropdownMenuRadioItem value="">Never</DropdownMenuRadioItem>
+                  <DropdownMenuSeparator />
+                  {REPEATS.map((rule) => (
+                    <DropdownMenuRadioItem key={rule} value={rule}>
+                      {repeatLabel(
+                        rule,
+                        rule === task.repeat && task.repeatFromDateKey
+                          ? task.repeatFromDateKey
+                          : isPast
+                            ? todayKey
+                            : dateKey
+                      )}
+                    </DropdownMenuRadioItem>
+                  ))}
+                </DropdownMenuRadioGroup>
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
+          )}
           {!done && (
             <DropdownMenuSub>
               <DropdownMenuSubTrigger>
@@ -396,18 +439,28 @@ export function TaskCard({
                 Move to
               </DropdownMenuSubTrigger>
               <DropdownMenuSubContent>
-                {destinations.map((entry) => (
-                  <DropdownMenuItem key={entry.key} onSelect={() => moveTo(entry.key, 999)}>
-                    {entry.label}
-                  </DropdownMenuItem>
-                ))}
+                {destinations
+                  .filter((entry) => !inBacklog || entry.key !== todayKey)
+                  .map((entry) => (
+                    <DropdownMenuItem key={entry.key} onSelect={() => moveTo(entry.key, 500)}>
+                      {entry.label}
+                    </DropdownMenuItem>
+                  ))}
                 {weekDays.length > 0 && <DropdownMenuSeparator />}
                 {weekDays.map((key) => (
-                  <DropdownMenuItem key={key} onSelect={() => moveTo(key, 999)}>
+                  <DropdownMenuItem key={key} onSelect={() => moveTo(key, 500)}>
                     {relativeDayLabel(key, todayKey)}
                   </DropdownMenuItem>
                 ))}
-                {index > 0 && !isPast && (
+                {!inBacklog && !upcoming && (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem onSelect={() => moveTo(BACKLOG, 500)}>
+                      Backlog
+                    </DropdownMenuItem>
+                  </>
+                )}
+                {index > 0 && !isPast && !inBacklog && (
                   <>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem onSelect={() => moveTo(dateKey, 0)}>
