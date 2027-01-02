@@ -239,29 +239,31 @@
   min-width: 0;
 }
 /* An open list on the page itself, closed off by one line that is stronger than
-   those between the days and runs to the bottom of the window. */
+   those between the days and runs to the bottom of the window. Dragging that
+   line sets the width. */
 .planner-backlog {
   display: flex;
-  width: 276px;
   min-height: 0;
   flex-shrink: 0;
   flex-direction: column;
   padding: 0 12px;
   overflow: hidden;
-  border-right: 1px solid hsl(var(--foreground) / 0.3);
   transition: background-color 0.12s;
+}
+.planner-body > .tempo-pane-resize-handle:not(:hover, :focus-visible, [data-dragging='true']) {
+  background: hsl(var(--foreground) / 0.3);
 }
 /* The week starts at that line and scrolls under it. Slightly narrower days
    keep more of the week in view; scrolled sideways, it stops at a whole day. */
-.planner-backlog + .planner-board {
+.planner-backlog ~ .planner-board {
   margin-left: 0;
   grid-template-columns: repeat(7, minmax(146px, 1fr));
   scroll-snap-type: x proximity;
 }
-.planner-backlog + .planner-board > .planner-day {
+.planner-backlog ~ .planner-board > .planner-day {
   scroll-snap-align: start;
 }
-.planner-backlog + .planner-board > .planner-day:first-child {
+.planner-backlog ~ .planner-board > .planner-day:first-child {
   border-left: 0;
 }
 .planner-backlog.is-drop-target {

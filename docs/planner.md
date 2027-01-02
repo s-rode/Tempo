@@ -18,7 +18,7 @@ Finished tasks stay on the day they were done. Unfinished ones go back to the ba
 
 ## Backlog
 
-Tasks without a day, beside both the week and the queue. Drag one onto a day or into the queue to plan it, and drop a planned task on the backlog to take it off its day. **Hide Backlog** makes room; the button then still says how many tasks have waited too long.
+Tasks without a day, beside both the week and the queue. Drag one onto a day or into the queue to plan it, and drop a planned task on the backlog to take it off its day. Drag the line beside it to change its width, or double-click the line to reset it. **Hide Backlog** makes room; the button then still says how many tasks have waited too long.
 
 When a day ends, its unfinished tasks return here under **Left Over**, where **Add All to Today** plans them again. Two kinds stay in today's queue instead: the task of a session still running past midnight, and a repeating task that is due again. Only days since the planner was switched on count.
 
