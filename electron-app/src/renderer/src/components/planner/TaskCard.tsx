@@ -262,7 +262,8 @@ export function TaskCard({
             {waitingText && (
               <span className="planner-task-waiting" data-level={waiting}>
                 {waiting > 0 && <Clock size={10} aria-hidden="true" />}
-                {waitingText}
+                {/* Breaks only between the two parts when the card is narrow. */}
+                {waitingText.replace(/ (?!put)/g, '\u00a0')}
               </span>
             )}
           </div>
