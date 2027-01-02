@@ -238,48 +238,50 @@
 .planner-body > :not(.planner-backlog) {
   min-width: 0;
 }
+/* An open list on the page itself, closed off by one line that is stronger than
+   those between the days and runs to the bottom of the window. */
 .planner-backlog {
   display: flex;
-  width: 256px;
+  width: 276px;
   min-height: 0;
   flex-shrink: 0;
   flex-direction: column;
-  margin: 0 16px 14px 20px;
-  padding: 2px 7px 0;
+  padding: 0 12px;
   overflow: hidden;
-  /* A tray of its own, set apart from the day columns by its fill and a gap. */
-  border-radius: 12px;
-  background: hsl(var(--secondary));
-  box-shadow: inset 0 0 0 1px var(--planner-line);
+  border-right: 1px solid hsl(var(--foreground) / 0.3);
   transition: background-color 0.12s;
 }
+/* The week starts at that line and scrolls under it. Slightly narrower days
+   keep more of the week in view; scrolled sideways, it stops at a whole day. */
 .planner-backlog + .planner-board {
   margin-left: 0;
-  /* Slightly narrower days beside the backlog, to keep more of the week in
-     view. Scrolled sideways, the week stops at a whole day. */
   grid-template-columns: repeat(7, minmax(146px, 1fr));
   scroll-snap-type: x proximity;
 }
 .planner-backlog + .planner-board > .planner-day {
   scroll-snap-align: start;
 }
+.planner-backlog + .planner-board > .planner-day:first-child {
+  border-left: 0;
+}
 .planner-backlog.is-drop-target {
-  background: color-mix(in srgb, hsl(var(--accent-system)) 10%, hsl(var(--secondary)));
+  background: color-mix(in srgb, hsl(var(--accent-system)) 6%, transparent);
 }
 .planner-empty.is-drop-target {
   background: color-mix(in srgb, hsl(var(--accent-system)) 6%, transparent);
 }
 .planner-backlog-header {
   display: flex;
-  height: 38px;
+  height: 42px;
   flex-shrink: 0;
   align-items: center;
   gap: 7px;
-  padding: 4px 8px 0;
+  padding: 6px 8px 0;
 }
 .planner-backlog-header h3 {
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
 }
 .planner-backlog-header span,
 .planner-backlog-group header span {
@@ -291,7 +293,7 @@
   min-height: 0;
   flex: 1;
   overflow-y: auto;
-  padding: 0 1px 12px;
+  padding: 0 0 12px;
   overscroll-behavior: contain;
   scrollbar-width: thin;
 }
@@ -299,7 +301,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 12px 8px 4px;
+  padding: 18px 8px 5px;
 }
 .planner-backlog-group h4 {
   color: hsl(var(--muted-foreground));
@@ -660,7 +662,7 @@
   color: var(--planner-overdue);
   font-weight: 600;
 }
-/* Put off for too long: the one tinted card on the page. */
+/* Put off for too long: the one tinted card in the week and the queue. */
 .planner-task.is-overdue {
   background: color-mix(in srgb, var(--planner-overdue) 11%, hsl(var(--card)));
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--planner-overdue) 38%, transparent);
@@ -676,6 +678,38 @@
   box-shadow:
     0 0 0 2px hsl(var(--background)),
     0 0 0 4px hsl(var(--ring) / 0.7);
+}
+/* In the backlog, tasks are rows between hairlines instead of cards. */
+.planner-backlog .planner-slot {
+  padding: 1px 0;
+}
+.planner-backlog .planner-slot::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 8px;
+  left: 8px;
+  height: 1px;
+  background: var(--planner-line);
+}
+.planner-backlog .planner-task {
+  background: transparent;
+}
+.planner-backlog .planner-task:not(:focus-visible, .is-in-focus) {
+  box-shadow: none;
+}
+.planner-backlog .planner-task:focus-visible {
+  box-shadow: inset 0 0 0 2px hsl(var(--ring) / 0.7);
+}
+.planner-backlog .planner-task:hover,
+.planner-backlog .planner-task.is-menu-open {
+  background: var(--planner-fill);
+}
+.planner-backlog .planner-task.is-overdue .planner-check {
+  box-shadow: inset 0 0 0 1.5px var(--planner-overdue);
+}
+.planner-backlog .planner-task.is-overdue .planner-task-title {
+  font-weight: 600;
 }
 .planner-task-actions {
   position: absolute;
