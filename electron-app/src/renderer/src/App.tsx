@@ -35,7 +35,8 @@ import {
 export const APP_NAME = 'Tempo' + (process.env.NODE_ENV === 'development' ? ' Dev' : '')
 export const APP_USP = 'The first context and goal-aware distraction and productivity tracker.'
 
-const SIDEBAR_MIN_WIDTH = 180
+/** Fits the window controls and the longest page name. */
+const SIDEBAR_MIN_WIDTH = 120
 const SIDEBAR_DEFAULT_WIDTH = 218
 const FIRST_SESSION_MINUTES = 30
 

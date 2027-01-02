@@ -120,10 +120,11 @@ export function FirefoxCompanionStatus({
           type="button"
           data-testid="firefox-companion-status"
           className="flex h-7 w-full items-center gap-2 rounded-md px-2 text-xs text-muted-foreground transition hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          title={current.label}
           aria-label={`${current.label}. Show Firefox companion details.`}
         >
           <span className={`h-2 w-2 shrink-0 rounded-full ${current.dot}`} aria-hidden="true" />
-          <span className="truncate">{current.label}</span>
+          <span className="tempo-sidebar-status-label truncate">{current.label}</span>
         </button>
       </PopoverTrigger>
       <PopoverContent align="start" side="right" className="w-80 p-3">

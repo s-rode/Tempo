@@ -144,6 +144,7 @@
     flex: 1 1 auto;
     min-width: 0;
     background: hsl(var(--secondary));
+    container: tempo-sidebar / inline-size;
   }
   /* Over the native material: no fill, just a faint sheen at the top and
      a thin light catch along the edge, like the rim of a glass pane. */
@@ -165,6 +166,21 @@
   }
   .tempo-sidebar-footer {
     border-top: 1px solid var(--glass-divider);
+  }
+  /* Too narrow for the status texts (below 180px with its padding): one row
+     of icons, named by tooltips. Overrides the utility classes on them. */
+  @container tempo-sidebar (max-width: 163px) {
+    .tempo-sidebar-footer {
+      display: flex;
+      align-items: center;
+    }
+    .tempo-sidebar-footer > * {
+      width: auto !important;
+      margin-block: 0 !important;
+    }
+    .tempo-sidebar-status-label {
+      @apply sr-only;
+    }
   }
   /* A one-pixel separator with a forgiving, macOS-style resize hit target. */
   .tempo-pane-resize-handle {

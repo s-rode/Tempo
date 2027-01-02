@@ -29,9 +29,9 @@ export function TempoSidebar({ activePage, onNavigate, collapsed, firefoxStatus,
         {entries.filter(({ page }) => page !== 'plan' || showPlan).map(({ page, label, Icon }) => <button key={page} type="button" className="tempo-sidebar-item" data-active={activePage === page} onClick={() => onNavigate(page)} aria-current={activePage === page ? 'page' : undefined}><Icon size={16} strokeWidth={1.8} /><span>{label}</span></button>)}
       </nav>
       <div className="tempo-sidebar-footer mt-auto space-y-2 pt-3">
-        <div className="flex items-center gap-2 px-2 text-xs text-muted-foreground"><MonitorCog size={14} /><span>Monitoring active</span></div>
+        <div title="Monitoring active" className="flex items-center gap-2 px-2 text-xs text-muted-foreground"><MonitorCog size={14} className="shrink-0" /><span className="tempo-sidebar-status-label">Monitoring active</span></div>
         <FirefoxCompanionStatus status={firefoxStatus} open={firefoxDetailsOpen} onOpenChange={onFirefoxDetailsOpenChange} />
-        <div className="flex items-center gap-2 px-2 text-[11px] text-muted-foreground"><CircleDot size={12} /><span>Local-only activity data</span></div>
+        <div title="Local-only activity data" className="flex items-center gap-2 px-2 text-[11px] text-muted-foreground"><CircleDot size={12} className="shrink-0" /><span className="tempo-sidebar-status-label">Local-only activity data</span></div>
       </div>
     </aside>
   )
