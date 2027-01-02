@@ -11,6 +11,14 @@ const goalTaskSchema = new mongoose.Schema(
     // the day it was first planned for when it rolled over unfinished.
     goalId: { type: String, default: null },
     carriedFromDateKey: { type: String, default: null },
+    // Since when the task has been waiting, and on how many days it was
+    // planned but not done. Neither resets when the task moves, so a task
+    // that keeps being put off stays visible. Null on tasks from before the
+    // backlog existed (see `withWaiting`).
+    waitingSinceDateKey: { type: String, default: null },
+    missedDays: { type: Number, default: null, min: 0 },
+    // Backlog only: the day the task came back from a day's plan unfinished.
+    returnedDateKey: { type: String, default: null },
     // The repeating task (PlannerRoutine) this task was made from, if any.
     routineId: { type: String, default: null },
   },
@@ -25,8 +33,9 @@ const goalTaskSchema = new mongoose.Schema(
 const goalPlanSchema = new mongoose.Schema(
   {
     userId: { type: String, required: true, index: true },
-    scope: { type: String, required: true, enum: ['daily', 'weekly', 'direction'] },
-    // YYYY-MM-DD for daily and Monday-based weekly records; "current" for direction.
+    scope: { type: String, required: true, enum: ['daily', 'weekly', 'direction', 'backlog'] },
+    // YYYY-MM-DD for daily and Monday-based weekly records; "current" for direction
+    // and for the planner's backlog of tasks without a day.
     periodKey: { type: String, required: true },
     timeZone: { type: String, required: true },
     tasks: { type: [goalTaskSchema], default: [] },
@@ -53,6 +62,9 @@ export interface GoalTask {
   completedAtMs: number | null;
   goalId?: string | null;
   carriedFromDateKey?: string | null;
+  waitingSinceDateKey?: string | null;
+  missedDays?: number | null;
+  returnedDateKey?: string | null;
   routineId?: string | null;
 }
 

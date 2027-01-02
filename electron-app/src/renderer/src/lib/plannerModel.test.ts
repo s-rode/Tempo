@@ -1,11 +1,15 @@
 import { describe, expect, test } from 'bun:test'
 import {
+  BACKLOG,
   dropIndex,
   formatClock,
   goalForNewTask,
+  groupBacklog,
   moveTaskInWeek,
   parseQuickTask,
   relativeDayLabel,
+  waitingLabel,
+  waitingLevel,
   weekRangeLabel,
   weekStartOf,
   type PlannerTask,
@@ -136,5 +140,60 @@ describe('goal for a new task', () => {
 
   test('a finished goal is not suggested', () => {
     expect(goalForNewTask({ text: 'gym', goalId: null }, null, remembered, goals).goalId).toBeNull()
+  })
+})
+
+describe('the backlog', () => {
+  const today = '2026-11-18'
+  const waiting = (id: string, since: string, missedDays = 0, returned: string | null = null) => ({
+    ...task(id, 0),
+    waitingSinceDateKey: since,
+    missedDays,
+    returnedDateKey: returned
+  })
+
+  test('a task stands out by age or by how often it was put off', () => {
+    expect(waitingLevel(waiting('a', '2026-11-12'), today)).toBe(0)
+    expect(waitingLevel(waiting('a', '2026-11-11'), today)).toBe(1)
+    expect(waitingLevel(waiting('a', '2026-11-04'), today)).toBe(2)
+    expect(waitingLevel(waiting('a', '2026-11-16', 2), today)).toBe(1)
+    expect(waitingLevel(waiting('a', '2026-11-15', 3), today)).toBe(2)
+    // Planned for later: it isn't waiting yet.
+    expect(waitingLevel(waiting('a', '2026-12-24'), today)).toBe(0)
+    expect(waitingLevel({ ...waiting('a', '2026-10-01', 9), completedAtMs: 5 }, today)).toBe(0)
+  })
+
+  test('labels say how long and how often, once it matters', () => {
+    expect(waitingLabel(waiting('a', '2026-11-17'), today)).toBe('')
+    expect(waitingLabel(waiting('a', '2026-11-17', 1), today)).toBe('put off 1×')
+    expect(waitingLabel(waiting('a', '2026-11-08'), today)).toBe('10 days')
+    expect(waitingLabel(waiting('a', '2026-10-25', 4), today)).toBe('24 days · put off 4×')
+  })
+
+  test('what has waited too long comes first, then what was left over today', () => {
+    const groups = groupBacklog(
+      [
+        waiting('new', today),
+        waiting('left', '2026-11-17', 1, today),
+        waiting('old', '2026-11-08'),
+        waiting('avoided', '2026-11-14', 4, today),
+        waiting('ancient', '2026-10-01')
+      ],
+      today
+    )
+    expect(groups.overdue.map((entry) => entry.id)).toEqual(['avoided', 'ancient'])
+    expect(groups.leftOver.map((entry) => entry.id)).toEqual(['left'])
+    expect(groups.rest.map((entry) => entry.id)).toEqual(['old', 'new'])
+  })
+
+  test('tasks move between the backlog and a day', () => {
+    const start = { ...week(), backlog: [task('later', 0)] }
+    const planned = moveTaskInWeek(start, 'later', BACKLOG, '2026-11-18', 1)
+    expect(order(planned, '2026-11-18')).toEqual(['a', 'later', 'b', 'c'])
+    expect(planned.backlog).toEqual([])
+    const back = moveTaskInWeek(planned, 'b', '2026-11-18', BACKLOG, 0)
+    expect(order(back, '2026-11-18')).toEqual(['a', 'later', 'c'])
+    expect(back.backlog?.map((entry) => entry.id)).toEqual(['b'])
+    expect(back.days).toHaveLength(2)
   })
 })

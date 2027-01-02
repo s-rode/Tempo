@@ -1,15 +1,17 @@
 import { describe, expect, test } from 'bun:test';
 import type { GoalTask } from '../models/goalPlan';
 import {
+  BACKLOG,
   addDays,
   addDueRoutines,
-  carryOver,
   insertOpenTask,
   isDateKey,
+  movedTask,
   normalizeTasks,
   rememberedGoals,
   removeTask,
   repeatsOn,
+  settleUnfinished,
   taskNameKey,
   upcomingRoutineCopies,
   weekDayKeys,
@@ -84,27 +86,112 @@ describe('planner task helpers', () => {
       ['b', 1],
     ]);
   });
+});
 
-  test('unfinished tasks carry over oldest day first and remember their first day', () => {
-    const carried = carryOver(
-      [task('today', 0), task('today-done', 0, 3)],
-      [
+describe('the backlog', () => {
+  const settle = (fields: Partial<Parameters<typeof settleUnfinished>[0]>) =>
+    settleUnfinished({
+      today: [],
+      backlog: [],
+      earlier: [],
+      todayKey: '2026-11-18',
+      dueRoutineIds: new Set(),
+      ...fields,
+    });
+
+  test('unfinished tasks go back to the backlog with the missed day counted', () => {
+    const { today, backlog } = settle({
+      today: [task('today', 0), task('today-done', 0, 3)],
+      backlog: [task('waiting', 0)],
+      earlier: [
         { dateKey: '2026-11-17', tasks: [task('tue', 0), task('tue-done', 0, 2)] },
         {
           dateKey: '2026-11-16',
-          tasks: [{ ...task('mon', 0), carriedFromDateKey: '2026-11-13' }],
+          tasks: [{ ...task('mon', 0), waitingSinceDateKey: '2026-11-02', missedDays: 2 }],
         },
-      ]
-    );
-    expect(ids(carried)).toEqual(['today', 'mon', 'tue', 'today-done']);
-    expect(carried[1].carriedFromDateKey).toBe('2026-11-13');
-    expect(carried[2].carriedFromDateKey).toBe('2026-11-17');
+      ],
+    });
+    expect(ids(today)).toEqual(['today', 'today-done']);
+    expect(ids(backlog)).toEqual(['waiting', 'mon', 'tue']);
+    expect(backlog.map((entry) => entry.position)).toEqual([0, 1, 2]);
+    expect(backlog[1]).toMatchObject({
+      waitingSinceDateKey: '2026-11-02',
+      missedDays: 3,
+      returnedDateKey: '2026-11-18',
+    });
+    expect(backlog[2]).toMatchObject({ waitingSinceDateKey: '2026-11-17', missedDays: 1 });
   });
 
-  test('carrying over twice never duplicates a task', () => {
+  test('tasks carried along before the backlog existed bring their trail with them', () => {
+    const { backlog } = settle({
+      earlier: [
+        {
+          dateKey: '2026-11-17',
+          tasks: [{ ...task('old', 0), carriedFromDateKey: '2026-11-13' }],
+        },
+      ],
+    });
+    // Missed on the 13th, 14th, 15th, 16th and 17th.
+    expect(backlog[0]).toMatchObject({
+      waitingSinceDateKey: '2026-11-13',
+      missedDays: 5,
+      carriedFromDateKey: null,
+    });
+  });
+
+  test('settling twice never duplicates a task', () => {
     const earlier = [{ dateKey: '2026-11-17', tasks: [task('tue', 0)] }];
-    const once = carryOver([], earlier);
-    expect(ids(carryOver(once, earlier))).toEqual(['tue']);
+    const once = settle({ earlier });
+    const twice = settle({ ...once, earlier });
+    expect(ids(twice.backlog)).toEqual(['tue']);
+    expect(twice.backlog[0].missedDays).toBe(1);
+  });
+
+  test('the task of a session running past midnight stays in the queue', () => {
+    const { today, backlog } = settle({
+      today: [task('today', 0)],
+      earlier: [{ dateKey: '2026-11-17', tasks: [task('active', 0), task('other', 1)] }],
+      activeTaskId: 'active',
+    });
+    expect(ids(today)).toEqual(['active', 'today']);
+    expect(today[0].missedDays).toBe(0);
+    expect(ids(backlog)).toEqual(['other']);
+  });
+
+  test('a repeating task returns with its next day, and is never there twice', () => {
+    const copy = (id: string) => ({ ...task(id, 0), routineId: 'r1' });
+    const earlier = [
+      { dateKey: '2026-11-16', tasks: [copy('mon')] },
+      { dateKey: '2026-11-17', tasks: [copy('tue')] },
+    ];
+    const due = settle({ earlier, dueRoutineIds: new Set(['r1']) });
+    expect(ids(due.today)).toEqual(['tue']);
+    expect(due.today[0].missedDays).toBe(1);
+    expect(due.backlog).toEqual([]);
+
+    const notDue = settle({ earlier });
+    expect(ids(notDue.backlog)).toEqual(['tue']);
+    expect(ids(settle({ ...notDue, dueRoutineIds: new Set(['r1']) }).today)).toEqual(['tue']);
+
+    const already = settle({ today: [copy('wed')], earlier });
+    expect(ids(already.today)).toEqual(['wed']);
+    expect(already.backlog).toEqual([]);
+  });
+
+  test('moving a task on does not reset how long it has been waiting', () => {
+    const put = { ...task('a', 0), waitingSinceDateKey: '2026-11-10', missedDays: 2 };
+    expect(movedTask(put, BACKLOG, '2026-11-25', '2026-11-18')).toMatchObject({
+      waitingSinceDateKey: '2026-11-10',
+      missedDays: 2,
+    });
+  });
+
+  test('a task planned ahead only waits from its day, or from when it lost it', () => {
+    const ahead = { ...task('a', 0), waitingSinceDateKey: '2026-12-10', missedDays: 0 };
+    const earlier = movedTask(ahead, '2026-12-10', '2026-11-20', '2026-11-18');
+    expect(earlier.waitingSinceDateKey).toBe('2026-11-20');
+    const waiting = movedTask(ahead, '2026-12-10', BACKLOG, '2026-11-18');
+    expect(waiting.waitingSinceDateKey).toBe('2026-11-18');
   });
 });
 

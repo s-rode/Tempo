@@ -24,7 +24,7 @@ const goalPlannerInputFor = async (userId: string): Promise<GoalPlannerInput | n
   if (!(await plannerEnabled(userId))) return null;
   const [goals, plans] = await Promise.all([
     PlannerGoalModel.find({ userId }).sort({ position: 1 }).lean(),
-    GoalPlanModel.find({ userId, scope: 'daily', 'tasks.goalId': { $type: 'string' } })
+    GoalPlanModel.find({ userId, scope: { $in: ['daily', 'backlog'] }, 'tasks.goalId': { $type: 'string' } })
       .select('periodKey tasks.id tasks.text tasks.goalId tasks.position tasks.completedAtMs')
       .lean(),
   ]);

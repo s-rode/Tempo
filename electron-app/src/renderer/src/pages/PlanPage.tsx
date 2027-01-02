@@ -1,10 +1,12 @@
-import { ChevronLeft, ChevronRight, ListChecks, Plus } from 'lucide-react'
+import { ChevronLeft, ChevronRight, ListChecks, PanelLeft, Plus } from 'lucide-react'
 import { ReactElement, ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import type { FocusRuntimeSnapshot } from '../components/FocusRuntimeControls'
 import { GoalEditor, GoalMark, type GoalDraft } from '../components/planner/GoalBits'
 import { GoalsView } from '../components/planner/GoalsView'
+import { BacklogPanel } from '../components/planner/BacklogPanel'
+import { FirstStepDialog } from '../components/planner/FirstStepDialog'
 import { QueueView } from '../components/planner/QueueView'
-import { usePlanner } from '../components/planner/usePlanner'
+import { usePlanner, type TaskDrag } from '../components/planner/usePlanner'
 import { useQueueSession } from '../components/planner/useQueueSession'
 import { WeekBoard } from '../components/planner/WeekBoard'
 import { Button } from '../components/ui/button'
@@ -25,9 +27,11 @@ import {
   goalColorVar,
   keyFromDate,
   weekRangeLabel,
+  waitingLevel,
   weekStartOf,
   type PlannerDay,
   type PlannerGoal,
+  type PlannerTask,
   type PlannerWeek
 } from '../lib/plannerModel'
 import { cn } from '../lib/utils'
@@ -36,6 +40,7 @@ import '../styles/planner.css'
 
 type PlanTab = 'queue' | 'week' | 'goals'
 const TAB_KEY = 'tempoPlanTab'
+const BACKLOG_KEY = 'tempoPlanBacklog'
 
 const isTyping = (target: EventTarget | null): boolean =>
   Boolean(
@@ -62,6 +67,14 @@ export function PlanPage({
     localStorage.setItem(TAB_KEY, next)
     setTabState(next)
   }
+  const [backlogOpen, setBacklogOpenState] = useState(
+    () => localStorage.getItem(BACKLOG_KEY) !== 'hidden'
+  )
+  const setBacklogOpen = (open: boolean) => {
+    localStorage.setItem(BACKLOG_KEY, open ? 'shown' : 'hidden')
+    setBacklogOpenState(open)
+  }
+  const [drag, setDrag] = useState<TaskDrag | null>(null)
   const [todayKey, setTodayKey] = useState(() => keyFromDate(new Date()))
   const [weekStartKey, setWeekStartKey] = useState(() => weekStartOf(keyFromDate(new Date())))
   const [goalFilter, setGoalFilter] = useState<Set<string>>(new Set())
@@ -72,6 +85,7 @@ export function PlanPage({
   const [deleting, setDeleting] = useState<PlannerGoal | null>(null)
   const todayInputRef = useRef<HTMLInputElement>(null)
   const queueInputRef = useRef<HTMLInputElement>(null)
+  const backlogInputRef = useRef<HTMLInputElement>(null)
   const currentWeekKey = weekStartOf(todayKey)
 
   // A window left open overnight moves on to the new day by itself.
@@ -120,6 +134,13 @@ export function PlanPage({
   const { dismissGoalPrompt } = planner
   useEffect(() => dismissGoalPrompt(), [tab, weekStartKey, dismissGoalPrompt])
   const session = useQueueSession(runtime, today.open)
+
+  // The shown week's copy is the one drops update at once.
+  const backlog: PlannerTask[] =
+    (tab === 'week' ? week?.backlog : (thisWeek as PlannerWeek | undefined)?.backlog) || []
+  const overdueCount = backlog.filter((task) => waitingLevel(task, todayKey) === 2).length
+  // While working, the queue shows the one task and nothing else.
+  const backlogFits = tab === 'week' || (tab === 'queue' && !session.activeTask)
 
   const invalidateGoals = () => {
     void utils.planner.getGoals.invalidate()
@@ -210,6 +231,11 @@ export function PlanPage({
           window.setTimeout(() => field.current?.focus(), 50)
         } else field.current?.focus()
       }
+      if (key === 'b' && backlogFits) {
+        event.preventDefault()
+        setBacklogOpen(true)
+        window.setTimeout(() => backlogInputRef.current?.focus(), 50)
+      }
       if (key === 'g') {
         event.preventDefault()
         setEditor({ open: true, goal: null })
@@ -221,7 +247,7 @@ export function PlanPage({
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [enabled, tab, session, today.open.length, currentWeekKey, weekStartKey])
+  }, [enabled, tab, session, today.open.length, currentWeekKey, weekStartKey, backlogFits])
 
   if (source && source.source !== 'planner')
     return (
@@ -329,6 +355,24 @@ export function PlanPage({
             </button>
           )
         )}
+        {backlogFits && (
+          <Button
+            variant="ghost"
+            size="xs"
+            className={cn(
+              'planner-backlog-toggle',
+              !backlogOpen && overdueCount > 0 && 'is-overdue'
+            )}
+            aria-expanded={backlogOpen}
+            onClick={() => setBacklogOpen(!backlogOpen)}
+          >
+            <PanelLeft size={14} />
+            {backlogOpen ? 'Hide Backlog' : 'Show Backlog'}
+            {!backlogOpen && backlog.length > 0 && (
+              <span>{overdueCount ? `${overdueCount} waiting too long` : backlog.length}</span>
+            )}
+          </Button>
+        )}
       </div>
 
       {tab === 'week' && (
@@ -379,36 +423,63 @@ export function PlanPage({
         </div>
       )}
 
-      {tab === 'week' &&
-        (week ? (
-          <WeekBoard
-            week={week}
-            goals={goals}
-            planner={planner}
-            goalFilter={goalFilter}
-            activeTaskId={session.activeTaskId}
-            canStart={session.canStart}
-            onStart={(task) => {
-              setTab('queue')
-              session.start(task)
-            }}
-            todayInputRef={todayInputRef}
-          />
-        ) : (
-          <div className="planner-board is-loading" aria-busy="true" />
-        ))}
-      {tab === 'queue' && (
-        <div className="planner-scroll">
-          <QueueView
-            day={today}
-            goals={goals}
-            planner={planner}
-            runtime={runtime}
-            session={session}
-            nowActivity={nowActivity}
-            addInputRef={queueInputRef}
-            onShowWeek={() => setTab('week')}
-          />
+      {tab !== 'goals' && (
+        <div className="planner-body">
+          {backlogOpen && backlogFits && (
+            <BacklogPanel
+              tasks={backlog}
+              todayKey={todayKey}
+              goals={goals}
+              planner={planner}
+              matches={(task) =>
+                tab !== 'week' || goalFilter.size === 0 || goalFilter.has(task.goalId || 'none')
+              }
+              defaultGoalId={
+                tab === 'week' && goalFilter.size === 1 && !goalFilter.has('none')
+                  ? [...goalFilter][0]
+                  : null
+              }
+              drag={drag}
+              onDrag={setDrag}
+              inputRef={backlogInputRef}
+            />
+          )}
+          {tab === 'week' &&
+            (week ? (
+              <WeekBoard
+                week={week}
+                goals={goals}
+                planner={planner}
+                goalFilter={goalFilter}
+                activeTaskId={session.activeTaskId}
+                canStart={session.canStart}
+                onStart={(task) => {
+                  setTab('queue')
+                  session.start(task)
+                }}
+                todayInputRef={todayInputRef}
+                drag={drag}
+                onDrag={setDrag}
+              />
+            ) : (
+              <div className="planner-board is-loading" aria-busy="true" />
+            ))}
+          {tab === 'queue' && (
+            <div className="planner-scroll">
+              <QueueView
+                day={today}
+                goals={goals}
+                planner={planner}
+                runtime={runtime}
+                session={session}
+                nowActivity={nowActivity}
+                addInputRef={queueInputRef}
+                onShowWeek={() => setTab('week')}
+                drag={drag}
+                onDrag={setDrag}
+              />
+            </div>
+          )}
         </div>
       )}
       {tab === 'goals' && (
@@ -438,6 +509,7 @@ export function PlanPage({
         </div>
       )}
 
+      <FirstStepDialog planner={planner} />
       <GoalEditor
         open={editor.open}
         goal={editor.goal}

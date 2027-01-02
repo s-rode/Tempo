@@ -7,6 +7,7 @@ import { PlannerRoutine, PlannerRoutineModel, REPEAT_RULES } from '../models/pla
 import { User as UserModel } from '../models/user';
 import { localTimeZone } from '../services/goalPlans';
 import {
+  backlogRecord,
   forgetRollover,
   forgetPlannerState,
   getPlannerState,
@@ -14,12 +15,14 @@ import {
   serializePlanner,
 } from '../services/plannerState';
 import {
+  BACKLOG,
   PLANNER_GOAL_COLORS,
   addDays,
   doneTasks,
   insertOpenTask,
   isDateKey,
   keyFromDate,
+  movedTask,
   normalizeTasks,
   openTasks,
   rememberedGoals,
@@ -27,6 +30,7 @@ import {
   upcomingRoutineCopies,
   weekDayKeys,
   weekStartOf,
+  withWaiting,
 } from '../services/plannerTasks';
 import { getReminderIntegration } from '../services/reminders';
 import { publicProcedure, router } from '../trpc';
@@ -35,6 +39,8 @@ import { changed, prepareGoalMutation } from './goals';
 
 const tokenInput = z.object({ token: z.string() });
 const dateKey = z.string().refine(isDateKey, 'Expected a calendar day as YYYY-MM-DD.');
+/** A day, or the backlog for a task without one. */
+const place = z.union([z.literal(BACKLOG), dateKey]);
 const taskText = z.string().trim().min(1).max(500);
 const estimatedMinutes = z.number().int().min(1).max(720).nullable();
 const goalId = z.string().uuid().nullable();
@@ -56,19 +62,41 @@ const requirePlanner = async (userId: string): Promise<void> => {
     });
 };
 
-const tasksOn = async (userId: string, day: string): Promise<GoalTask[]> => {
-  const plan = (await GoalPlanModel.findOne({ userId, scope: 'daily', periodKey: day }).lean()) as {
+/** Every record that holds planner tasks. */
+const TASK_SCOPES = { $in: ['daily', 'backlog'] };
+
+const recordFor = (userId: string, where: string) =>
+  where === BACKLOG ? backlogRecord(userId) : { userId, scope: 'daily' as const, periodKey: where };
+
+const tasksOn = async (userId: string, where: string): Promise<GoalTask[]> => {
+  const plan = (await GoalPlanModel.findOne(recordFor(userId, where)).lean()) as {
     tasks?: GoalTask[];
   } | null;
   return (plan?.tasks || []) as GoalTask[];
 };
 
-const saveTasks = (userId: string, day: string, tasks: GoalTask[]) =>
+const saveTasks = (userId: string, where: string, tasks: GoalTask[]) =>
   GoalPlanModel.updateOne(
-    { userId, scope: 'daily', periodKey: day },
+    recordFor(userId, where),
     { $set: { tasks }, $setOnInsert: { timeZone: localTimeZone(), text: '' } },
     { upsert: true }
   );
+
+/** Moves a task between two places and returns it as it is now. */
+const relocate = async (
+  userId: string,
+  source: GoalTask[],
+  task: GoalTask,
+  from: string,
+  to: string,
+  toIndex: number
+): Promise<GoalTask> => {
+  const moved = movedTask(task, from, to, today());
+  // Write the destination first so an interrupted move never loses a task.
+  await saveTasks(userId, to, insertOpenTask(await tasksOn(userId, to), moved, toIndex));
+  await saveTasks(userId, from, removeTask(source, task.id));
+  return moved;
+};
 
 const knownGoalId = async (userId: string, id: string | null | undefined) => {
   if (!id) return null;
@@ -94,7 +122,7 @@ const publicGoal = (goal: any) => ({
 const listGoals = async (userId: string) => {
   const [goals, plans] = await Promise.all([
     PlannerGoalModel.find({ userId }).sort({ position: 1 }).lean(),
-    GoalPlanModel.find({ userId, scope: 'daily', 'tasks.goalId': { $type: 'string' } })
+    GoalPlanModel.find({ userId, scope: TASK_SCOPES, 'tasks.goalId': { $type: 'string' } })
       .select('tasks.goalId tasks.completedAtMs')
       .lean(),
   ]);
@@ -137,22 +165,23 @@ const weekFor = async (userId: string, weekStartKey: string) => {
   await rollOverUnfinished(userId);
   const keys = weekDayKeys(weekStartKey);
   const todayKey = today();
-  const [plans, routines] = await Promise.all([
+  const [plans, routines, backlog] = await Promise.all([
     GoalPlanModel.find({
       userId,
       scope: 'daily',
       periodKey: { $in: keys },
     }).lean() as Promise<Array<{ periodKey: string; tasks?: GoalTask[] }>>,
     PlannerRoutineModel.find({ userId }).sort({ createdAt: 1 }).lean() as Promise<PlannerRoutine[]>,
+    tasksOn(userId, BACKLOG),
   ]);
   const byDay = new Map(plans.map((plan) => [plan.periodKey, (plan.tasks || []) as GoalTask[]]));
   const rules = new Map(routines.map((routine) => [routine.id, routine]));
-  const withRepeat = (tasks: GoalTask[]) =>
+  const withRepeat = (tasks: GoalTask[], where: string) =>
     tasks.map((task) => {
       const rule = task.routineId ? rules.get(task.routineId) : undefined;
       // The first day sets the weekday of a weekly repeat.
       return {
-        ...task,
+        ...withWaiting(task, where === BACKLOG ? todayKey : where),
         repeat: rule?.repeat ?? null,
         repeatFromDateKey: rule?.startDateKey ?? null,
       };
@@ -160,13 +189,14 @@ const weekFor = async (userId: string, weekStartKey: string) => {
   return {
     weekStartKey,
     todayKey,
+    backlog: withRepeat(openTasks(backlog), BACKLOG),
     days: keys.map((key) => {
       const tasks = byDay.get(key) || [];
       const open = openTasks(tasks);
       return {
         dateKey: key,
-        open: withRepeat(open),
-        done: withRepeat(doneTasks(tasks)),
+        open: withRepeat(open, key),
+        done: withRepeat(doneTasks(tasks), key),
         upcoming: upcomingRoutineCopies(routines, tasks, key, todayKey).map((routine, index) =>
           upcomingCopy(routine, key, index)
         ),
@@ -189,7 +219,7 @@ const routineFor = async (userId: string, routineId: string) => {
 const stopRoutine = async (userId: string, routineId: string) => {
   await PlannerRoutineModel.deleteOne({ userId, id: routineId });
   await GoalPlanModel.updateMany(
-    { userId, scope: 'daily', 'tasks.routineId': routineId },
+    { userId, scope: TASK_SCOPES, 'tasks.routineId': routineId },
     { $set: { 'tasks.$[linked].routineId': null } },
     { arrayFilters: [{ 'linked.routineId': routineId }] }
   );
@@ -319,7 +349,7 @@ export const plannerRouter = router({
       await requirePlanner(userId);
       await serializePlanner(userId, async () => {
         await GoalPlanModel.updateMany(
-          { userId, scope: 'daily', 'tasks.goalId': input.goalId },
+          { userId, scope: TASK_SCOPES, 'tasks.goalId': input.goalId },
           { $set: { 'tasks.$[linked].goalId': null } },
           { arrayFilters: [{ 'linked.goalId': input.goalId }] }
         );
@@ -333,13 +363,14 @@ export const plannerRouter = router({
     const userId = verifyToken(input.token).userId;
     const [goals, plans] = await Promise.all([
       PlannerGoalModel.find({ userId, completedAtMs: null }).select('id').lean(),
-      GoalPlanModel.find({ userId, scope: 'daily', 'tasks.goalId': { $type: 'string' } })
+      GoalPlanModel.find({ userId, scope: TASK_SCOPES, 'tasks.goalId': { $type: 'string' } })
         .select('periodKey tasks.text tasks.goalId tasks.position tasks.completedAtMs')
         .lean(),
     ]);
     return rememberedGoals(
       (plans as Array<{ periodKey: string; tasks?: GoalTask[] }>).map((plan) => ({
-        dateKey: plan.periodKey,
+        // A task in the backlog says less about a name than one that was planned.
+        dateKey: plan.periodKey === backlogRecord(userId).periodKey ? '' : plan.periodKey,
         tasks: (plan.tasks || []) as GoalTask[],
       })),
       new Set(goals.map((goal) => goal.id as string))
@@ -356,7 +387,7 @@ export const plannerRouter = router({
   addTask: publicProcedure
     .input(
       tokenInput.extend({
-        dateKey,
+        dateKey: place,
         text: taskText,
         goalId: goalId.optional(),
         estimatedMinutes: estimatedMinutes.optional(),
@@ -380,16 +411,50 @@ export const plannerRouter = router({
           completedAtMs: null,
           goalId: linkedGoal,
           carriedFromDateKey: null,
+          waitingSinceDateKey: input.dateKey === BACKLOG ? today() : input.dateKey,
+          missedDays: 0,
         };
         await saveTasks(userId, input.dateKey, normalizeTasks([...tasks, task]));
         return task;
       });
     }),
 
+  /**
+   * Starts a task that keeps being put off with something small: the step goes
+   * to the front of today's queue, the task itself waits in the backlog.
+   */
+  addFirstStep: publicProcedure
+    .input(tokenInput.extend({ dateKey: place, taskId: z.string().uuid(), text: taskText }))
+    .mutation(async ({ input }) => {
+      const userId = verifyToken(input.token).userId;
+      const todayKey = today();
+      const outcome = await mutate(userId, async () => {
+        const source = await tasksOn(userId, input.dateKey);
+        const task = source.find((entry) => entry.id === input.taskId);
+        if (!task || task.completedAtMs !== null) throw missingTask();
+        if (input.dateKey !== BACKLOG)
+          await relocate(userId, source, task, input.dateKey, BACKLOG, 500);
+        const step: GoalTask = {
+          id: randomUUID(),
+          text: input.text,
+          estimatedMinutes: 15,
+          position: 0,
+          completedAtMs: null,
+          goalId: task.goalId ?? null,
+          carriedFromDateKey: null,
+          waitingSinceDateKey: todayKey,
+          missedDays: 0,
+        };
+        await saveTasks(userId, todayKey, insertOpenTask(await tasksOn(userId, todayKey), step, 0));
+        return step;
+      });
+      return { ...outcome, todayKey };
+    }),
+
   updateTask: publicProcedure
     .input(
       tokenInput.extend({
-        dateKey,
+        dateKey: place,
         taskId: z.string().uuid(),
         text: taskText.optional(),
         goalId: goalId.optional(),
@@ -424,13 +489,13 @@ export const plannerRouter = router({
       });
     }),
 
-  /** Reorders a task inside one day's queue or moves it to another day. */
+  /** Reorders a task inside one day's queue, or moves it to another day or the backlog. */
   moveTask: publicProcedure
     .input(
       tokenInput.extend({
         taskId: z.string().uuid(),
-        fromDateKey: dateKey,
-        toDateKey: dateKey,
+        fromDateKey: place,
+        toDateKey: place,
         toIndex: z.number().int().min(0).max(500),
       })
     )
@@ -450,23 +515,29 @@ export const plannerRouter = router({
           await saveTasks(userId, input.toDateKey, insertOpenTask(source, task, input.toIndex));
           return task;
         }
-        const moved: GoalTask = { ...task, carriedFromDateKey: null };
-        // Write the destination first so an interrupted move never loses a task.
-        await saveTasks(
-          userId,
-          input.toDateKey,
-          insertOpenTask(await tasksOn(userId, input.toDateKey), moved, input.toIndex)
-        );
-        await saveTasks(userId, input.fromDateKey, removeTask(source, task.id));
-        return moved;
+        return relocate(userId, source, task, input.fromDateKey, input.toDateKey, input.toIndex);
       });
     }),
 
   setTaskCompleted: publicProcedure
-    .input(tokenInput.extend({ dateKey, taskId: z.string().uuid(), completed: z.boolean() }))
+    .input(tokenInput.extend({ dateKey: place, taskId: z.string().uuid(), completed: z.boolean() }))
     .mutation(async ({ input }) => {
       const userId = verifyToken(input.token).userId;
       const outcome = await mutate(userId, async () => {
+        // A task done straight from the backlog was done today; reopening it
+        // there (Undo) puts it back.
+        if (input.dateKey === BACKLOG) {
+          const from = input.completed ? BACKLOG : today();
+          const to = input.completed ? today() : BACKLOG;
+          const source = await tasksOn(userId, from);
+          const task = source.find((entry) => entry.id === input.taskId);
+          if (!task) throw missingTask();
+          const moved = { ...task, completedAtMs: input.completed ? Date.now() : null };
+          const others = (await tasksOn(userId, to)).filter((entry) => entry.id !== task.id);
+          await saveTasks(userId, to, normalizeTasks([...others, moved]));
+          await saveTasks(userId, from, removeTask(source, task.id));
+          return moved;
+        }
         const tasks = await tasksOn(userId, input.dateKey);
         const task = tasks.find((entry) => entry.id === input.taskId);
         if (!task) throw missingTask();
@@ -479,7 +550,7 @@ export const plannerRouter = router({
         return task;
       });
       // Reopening a task on an earlier day makes it unfinished work again,
-      // which belongs in today's queue.
+      // which belongs in the backlog.
       if (!input.completed && input.dateKey < today()) {
         forgetRollover(userId);
         await rollOverUnfinished(userId);
@@ -559,7 +630,7 @@ export const plannerRouter = router({
     }),
 
   deleteTask: publicProcedure
-    .input(tokenInput.extend({ dateKey, taskId: z.string().uuid() }))
+    .input(tokenInput.extend({ dateKey: place, taskId: z.string().uuid() }))
     .mutation(async ({ input }) => {
       const userId = verifyToken(input.token).userId;
       return mutate(userId, async () => {
@@ -670,6 +741,8 @@ export const plannerRouter = router({
           completedAtMs: null,
           goalId: routine.goalId ?? null,
           carriedFromDateKey: null,
+          waitingSinceDateKey: input.toDateKey,
+          missedDays: 0,
           routineId: routine.id,
         };
         await saveTasks(
@@ -689,7 +762,7 @@ export const plannerRouter = router({
   restoreTask: publicProcedure
     .input(
       tokenInput.extend({
-        dateKey,
+        dateKey: place,
         task: z.object({
           id: z.string().uuid(),
           text: taskText,
@@ -698,6 +771,9 @@ export const plannerRouter = router({
           completedAtMs: z.number().nullable(),
           goalId: goalId.optional(),
           carriedFromDateKey: dateKey.nullable().optional(),
+          waitingSinceDateKey: dateKey.nullable().optional(),
+          missedDays: z.number().int().min(0).nullable().optional(),
+          returnedDateKey: dateKey.nullable().optional(),
           routineId: z.string().uuid().nullable().optional(),
         }),
       })

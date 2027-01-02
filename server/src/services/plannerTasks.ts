@@ -75,34 +75,99 @@ export const insertOpenTask = (tasks: GoalTask[], task: GoalTask, index: number)
 export const removeTask = (tasks: GoalTask[], taskId: string): GoalTask[] =>
   normalizeTasks(tasks.filter((task) => task.id !== taskId));
 
+/** Where a task without a day lives; used in place of a date key. */
+export const BACKLOG = 'backlog';
+
+export const daysBetween = (fromKey: string, toKey: string): number =>
+  Math.round((dateFromKey(toKey).getTime() - dateFromKey(fromKey).getTime()) / 86_400_000);
+
 /**
- * Appends unfinished tasks from earlier days to today's queue. The day a task
- * was first planned for is kept so the interface can say where it came from.
+ * A task with its waiting history filled in. Tasks planned before the backlog
+ * existed only know the day they were first planned for, which says the same.
  */
-export const carryOver = (
-  today: GoalTask[],
-  earlier: Array<{ dateKey: string; tasks: GoalTask[] }>
-): GoalTask[] => {
-  const queue = openTasks(today);
-  const known = new Set(today.map((task) => task.id));
-  // A repeating task is on a day once: today's own copy, else the newest
-  // unfinished one. Older unfinished copies are left behind (and dropped).
-  const onToday = new Set(today.map((task) => task.routineId).filter(Boolean));
-  const earliestFirst = [...earlier].sort((a, b) => a.dateKey.localeCompare(b.dateKey));
-  const newest = new Map<string, string>();
-  for (const day of earliestFirst)
-    for (const task of openTasks(day.tasks))
-      if (task.routineId) newest.set(task.routineId, task.id);
-  const stale = (task: GoalTask) =>
-    Boolean(task.routineId) &&
-    (onToday.has(task.routineId) || newest.get(task.routineId as string) !== task.id);
-  for (const day of earliestFirst)
+export const withWaiting = (task: GoalTask, dateKey: string): GoalTask => ({
+  ...task,
+  waitingSinceDateKey: task.waitingSinceDateKey || task.carriedFromDateKey || dateKey,
+  missedDays:
+    task.missedDays ??
+    (task.carriedFromDateKey ? Math.max(0, daysBetween(task.carriedFromDateKey, dateKey)) : 0),
+  carriedFromDateKey: null,
+});
+
+/**
+ * The task as it is after a move. It waits from the earliest day it was meant
+ * for, so planning something for next month doesn't count as waiting until
+ * then, and moving it on later doesn't start over.
+ */
+export const movedTask = (task: GoalTask, from: string, to: string, todayKey: string): GoalTask => {
+  const moved = withWaiting(task, from === BACKLOG ? todayKey : from);
+  const meantFor = to === BACKLOG ? todayKey : to;
+  const since = moved.waitingSinceDateKey as string;
+  return {
+    ...moved,
+    waitingSinceDateKey: since < meantFor ? since : meantFor,
+    returnedDateKey: null,
+  };
+};
+
+/**
+ * Settles the days before today: an unfinished task goes back to the backlog,
+ * with the missed day counted. Two kinds stay in the day's plan instead: the
+ * task of a session still running past midnight, and a repeating task due
+ * again today, which would otherwise be there twice.
+ */
+export const settleUnfinished = ({
+  today,
+  backlog,
+  earlier,
+  todayKey,
+  dueRoutineIds,
+  activeTaskId = null,
+}: {
+  today: GoalTask[];
+  backlog: GoalTask[];
+  earlier: Array<{ dateKey: string; tasks: GoalTask[] }>;
+  todayKey: string;
+  dueRoutineIds: Set<string>;
+  activeTaskId?: string | null;
+}): { today: GoalTask[]; backlog: GoalTask[] } => {
+  const known = new Set([...today, ...backlog].map((task) => task.id));
+  const unfinished: GoalTask[] = [];
+  for (const day of [...earlier].sort((a, b) => a.dateKey.localeCompare(b.dateKey)))
     for (const task of openTasks(day.tasks)) {
-      if (known.has(task.id) || stale(task)) continue;
+      if (known.has(task.id)) continue;
       known.add(task.id);
-      queue.push({ ...task, carriedFromDateKey: task.carriedFromDateKey || day.dateKey });
+      const waiting = withWaiting(task, day.dateKey);
+      unfinished.push(
+        task.id === activeTaskId
+          ? waiting
+          : { ...waiting, missedDays: (waiting.missedDays || 0) + 1, returnedDateKey: todayKey }
+      );
     }
-  return [...queue.map((task, position) => ({ ...task, position })), ...doneTasks(today)];
+  // A repeating task is planned once: today's own copy, else the newest
+  // unfinished one. Older copies are left behind (and dropped).
+  const onToday = new Set(today.map((task) => task.routineId).filter(Boolean));
+  const newest = new Map<string, string>();
+  for (const task of [...openTasks(backlog), ...unfinished])
+    if (task.routineId) newest.set(task.routineId, task.id);
+  const current = (task: GoalTask) =>
+    !task.routineId || (!onToday.has(task.routineId) && newest.get(task.routineId) === task.id);
+  const staysToday = (task: GoalTask) =>
+    task.id === activeTaskId || Boolean(task.routineId && dueRoutineIds.has(task.routineId));
+
+  const waiting = [...openTasks(backlog), ...unfinished].filter(
+    (task) => task.id === activeTaskId || current(task)
+  );
+  const back = waiting.filter(staysToday).map((task) => ({ ...task, returnedDateKey: null }));
+  return {
+    today: normalizeTasks([
+      ...[...back, ...openTasks(today)].map((task, position) => ({ ...task, position })),
+      ...doneTasks(today),
+    ]),
+    backlog: waiting
+      .filter((task) => !staysToday(task))
+      .map((task, position) => ({ ...task, position })),
+  };
 };
 
 /** How task names are compared: case, extra spaces and a trailing period don't count. */
@@ -144,7 +209,7 @@ export const repeatsOn = (routine: RoutineRule, dateKey: string): boolean => {
 /**
  * Adds today's task for each repeating task due today, at the front of the
  * queue. A routine already on
- * today (for example yesterday's unfinished one, carried over) isn't added
+ * today (for example yesterday's unfinished one) isn't added
  * twice, and one added once today isn't added again after it was deleted.
  */
 export const addDueRoutines = <
@@ -182,10 +247,12 @@ export const addDueRoutines = <
       completedAtMs: null,
       goalId: routine.goalId,
       carriedFromDateKey: null,
+      waitingSinceDateKey: todayKey,
+      missedDays: 0,
       routineId: routine.id,
     });
   }
-  // Repeating tasks go first in the day's queue, ahead of what was carried over.
+  // Repeating tasks go first in the day's queue, ahead of what was planned.
   const queue = [...copies, ...openTasks(today)];
   return {
     tasks: [...queue.map((task, position) => ({ ...task, position })), ...doneTasks(today)],

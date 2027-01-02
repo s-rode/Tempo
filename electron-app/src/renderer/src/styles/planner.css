@@ -22,6 +22,8 @@
   --planner-line-strong: rgb(0 0 0 / 0.18);
   --planner-fill: rgb(0 0 0 / 0.035);
   --planner-live: #5f9163;
+  --planner-waiting: #8a5b0c;
+  --planner-overdue: #b0432f;
 }
 .dark {
   --planner-blue: #86a3cb;
@@ -40,6 +42,8 @@
   --planner-line-strong: rgb(255 255 255 / 0.2);
   --planner-fill: rgb(255 255 255 / 0.035);
   --planner-live: #8fbb8a;
+  --planner-waiting: #e5b566;
+  --planner-overdue: #ee9485;
 }
 
 .planner-page {
@@ -222,6 +226,115 @@
 .planner-goal-chip.is-large .planner-goal-mark {
   width: 9px !important;
   height: 9px !important;
+}
+
+/* ---- Backlog --------------------------------------------------------------- */
+.planner-body {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+}
+.planner-body > :not(.planner-backlog) {
+  min-width: 0;
+}
+/* An open list on the page itself, closed off by one line that is stronger than
+   those between the days and runs to the bottom of the window. Dragging that
+   line sets the width. */
+.planner-backlog {
+  display: flex;
+  min-height: 0;
+  flex-shrink: 0;
+  flex-direction: column;
+  padding: 0 12px;
+  overflow: hidden;
+  transition: background-color 0.12s;
+}
+.planner-body > .tempo-pane-resize-handle:not(:hover, :focus-visible, [data-dragging='true']) {
+  background: hsl(var(--foreground) / 0.3);
+}
+/* The week starts at that line and scrolls under it. Slightly narrower days
+   keep more of the week in view; scrolled sideways, it stops at a whole day. */
+.planner-backlog ~ .planner-board {
+  margin-left: 0;
+  grid-template-columns: repeat(7, minmax(146px, 1fr));
+  scroll-snap-type: x proximity;
+}
+.planner-backlog ~ .planner-board > .planner-day {
+  scroll-snap-align: start;
+}
+.planner-backlog ~ .planner-board > .planner-day:first-child {
+  border-left: 0;
+}
+.planner-backlog.is-drop-target {
+  background: color-mix(in srgb, hsl(var(--accent-system)) 6%, transparent);
+}
+.planner-empty.is-drop-target {
+  background: color-mix(in srgb, hsl(var(--accent-system)) 6%, transparent);
+}
+.planner-backlog-header {
+  display: flex;
+  height: 42px;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 8px 0;
+}
+.planner-backlog-header h3 {
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+.planner-backlog-header span,
+.planner-backlog-group header span {
+  color: hsl(var(--muted-foreground));
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.planner-backlog-scroll {
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+  padding: 0 0 12px;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.planner-backlog-group header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 18px 8px 5px;
+}
+.planner-backlog-group h4 {
+  color: hsl(var(--muted-foreground));
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.planner-backlog-group header.is-overdue :is(h4, span) {
+  color: var(--planner-overdue);
+}
+.planner-backlog-group header button {
+  margin-left: auto;
+  padding: 1px 6px;
+  border-radius: 5px;
+  color: hsl(var(--primary));
+  font-size: 11.5px;
+  font-weight: 500;
+}
+.planner-backlog-group header button:hover {
+  background: var(--planner-fill);
+}
+.planner-backlog-toggle {
+  gap: 6px;
+  font-size: 12px;
+}
+.planner-backlog-toggle span {
+  color: hsl(var(--muted-foreground));
+  font-variant-numeric: tabular-nums;
+}
+.planner-backlog-toggle.is-overdue span {
+  color: var(--planner-overdue);
+  font-weight: 600;
 }
 
 /* ---- Week board ---------------------------------------------------------- */
@@ -505,8 +618,9 @@
 .planner-task-meta {
   display: flex;
   min-width: 0;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 2px 8px;
   margin-top: 4px;
 }
 .planner-task-meta > * {
@@ -516,7 +630,7 @@
   flex: 0 1 auto;
 }
 .planner-task-estimate,
-.planner-task-carried,
+.planner-task-waiting,
 .planner-task-repeat,
 .planner-task-live {
   display: inline-flex;
@@ -531,6 +645,73 @@
   gap: 6px;
   color: hsl(var(--foreground));
   font-weight: 500;
+}
+.planner-task-meta > .planner-task-waiting {
+  min-width: 0;
+  flex: 0 1 auto;
+  align-items: flex-start;
+  white-space: normal;
+}
+.planner-task-waiting svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+.planner-task-waiting[data-level='1'] {
+  color: var(--planner-waiting);
+  font-weight: 500;
+}
+.planner-task-waiting[data-level='2'] {
+  color: var(--planner-overdue);
+  font-weight: 600;
+}
+/* Put off for too long: the one tinted card in the week and the queue. */
+.planner-task.is-overdue {
+  background: color-mix(in srgb, var(--planner-overdue) 11%, hsl(var(--card)));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--planner-overdue) 38%, transparent);
+}
+.planner-task.is-overdue:hover,
+.planner-task.is-overdue.is-menu-open {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--planner-overdue) 60%, transparent);
+}
+.planner-task.is-overdue.is-in-focus {
+  box-shadow: inset 0 0 0 1.5px var(--planner-live);
+}
+.planner-task.is-overdue:focus-visible {
+  box-shadow:
+    0 0 0 2px hsl(var(--background)),
+    0 0 0 4px hsl(var(--ring) / 0.7);
+}
+/* In the backlog, tasks are rows between hairlines instead of cards. */
+.planner-backlog .planner-slot {
+  padding: 1px 0;
+}
+.planner-backlog .planner-slot::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 8px;
+  left: 8px;
+  height: 1px;
+  background: var(--planner-line);
+}
+.planner-backlog .planner-task {
+  background: transparent;
+}
+.planner-backlog .planner-task:not(:focus-visible, .is-in-focus) {
+  box-shadow: none;
+}
+.planner-backlog .planner-task:focus-visible {
+  box-shadow: inset 0 0 0 2px hsl(var(--ring) / 0.7);
+}
+.planner-backlog .planner-task:hover,
+.planner-backlog .planner-task.is-menu-open {
+  background: var(--planner-fill);
+}
+.planner-backlog .planner-task.is-overdue .planner-check {
+  box-shadow: inset 0 0 0 1.5px var(--planner-overdue);
+}
+.planner-backlog .planner-task.is-overdue .planner-task-title {
+  font-weight: 600;
 }
 .planner-task-actions {
   position: absolute;

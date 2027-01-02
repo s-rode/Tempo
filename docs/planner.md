@@ -14,7 +14,22 @@ Seven day columns, Monday to Sunday. A task belongs to a day, not to a time of d
 
 Quick entry understands a goal tag and a duration: `Draft chapter 3 #thesis 45m`. A tag links a goal only when it matches exactly one unfinished goal.
 
-Unfinished tasks from earlier days move to the end of today's queue the next day and show the day they were first planned for. Finished tasks stay on the day they were done. Carry-over starts on the day the planner was switched on, so older manual tasks are not pulled in.
+Finished tasks stay on the day they were done. Unfinished ones go back to the backlog the next day.
+
+## Backlog
+
+Tasks without a day, beside both the week and the queue. Drag one onto a day or into the queue to plan it, and drop a planned task on the backlog to take it off its day. Drag the line beside it to change its width, or double-click the line to reset it. **Hide Backlog** makes room; the button then still says how many tasks have waited too long.
+
+When a day ends, its unfinished tasks return here under **Left Over**, where **Add All to Today** plans them again. Two kinds stay in today's queue instead: the task of a session still running past midnight, and a repeating task that is due again. Only days since the planner was switched on count.
+
+Each task keeps track of how long it has been waiting and on how many days it was planned but not done. Moving it does not reset either. A task planned ahead starts waiting on its day.
+
+| Marked | When |
+| --- | --- |
+| Amber | 7 days, or put off twice |
+| Red, and first in the backlog | 14 days, or put off three times |
+
+**Smaller First Step** in a task's menu asks for something that takes about 15 minutes, puts it first in today's queue and keeps the task itself in the backlog.
 
 ## Queue
 
@@ -42,12 +57,13 @@ A task you work on from the queue is an ordinary focus session, so its blocks ap
 | --- | --- |
 | ⌘↵ | Start working, or complete the task in focus |
 | N | New task for today |
+| B | New task in the backlog |
 | G | New goal |
 | T, [ and ] | This week, previous week, next week |
 | Space | Mark the focused task done or not done |
 | ↵ | Rename the focused task |
 | ⌥↑ ⌥↓ | Move the focused task within its day |
-| ⌥← ⌥→ | Move the focused task to the previous or next day |
+| ⌥← ⌥→ | Move the focused task to the previous or next day, or from the backlog to today |
 | ⌫ | Delete the focused task |
 | ⌘Z | Undo the last plan change |
 
@@ -55,7 +71,7 @@ Every task and goal also has a context menu with the same actions.
 
 ## Data
 
-Planner tasks live in the existing daily `GoalPlan` records (one per local day), with an optional `goalId` and `carriedFromDateKey` per task. Goals are `PlannerGoal` records. The choice of source is `electronAppSettings.planningSource`. Analysis shows the time each goal got against its optional weekly target. Time per task is derived from focus run history (`todayPlanTask.taskId` on each work phase) and the day's activity; nothing extra is stored.
+Planner tasks live in the existing daily `GoalPlan` records (one per local day), with an optional `goalId` per task. The backlog is one more such record (`scope: 'backlog'`). `waitingSinceDateKey` and `missedDays` hold a task's waiting history; tasks from older versions derive it from `carriedFromDateKey`. Goals are `PlannerGoal` records. The choice of source is `electronAppSettings.planningSource`. Analysis shows the time each goal got against its optional weekly target. Time per task is derived from focus run history (`todayPlanTask.taskId` on each work phase) and the day's activity; nothing extra is stored.
 
 ## Development verification
 

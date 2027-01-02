@@ -14,14 +14,14 @@ import { displayMinutes } from '../../lib/taskEstimate'
 import { cn } from '../../lib/utils'
 import { AddTask } from './AddTask'
 import { TaskCard } from './TaskCard'
-import type { Planner } from './usePlanner'
+import type { Planner, TaskDrag } from './usePlanner'
 
 type DropTarget = { dateKey: string; beforeTaskId: string | null }
 
 /**
  * The week as seven day columns. A task belongs to a day, not to a time: drag
  * it within a column to set its place in that day's queue, or across columns
- * to plan it for another day.
+ * to plan it for another day. Tasks from the backlog can be dropped on a day too.
  */
 export function WeekBoard({
   week,
@@ -31,7 +31,9 @@ export function WeekBoard({
   activeTaskId,
   canStart,
   onStart,
-  todayInputRef
+  todayInputRef,
+  drag: dragged,
+  onDrag
 }: {
   week: PlannerWeek
   goals: PlannerGoal[]
@@ -41,8 +43,9 @@ export function WeekBoard({
   canStart: boolean
   onStart: (task: PlannerTask) => void
   todayInputRef: RefObject<HTMLInputElement | null>
+  drag: TaskDrag | null
+  onDrag: (drag: TaskDrag | null) => void
 }): ReactElement {
-  const [dragged, setDragged] = useState<{ task: PlannerTask; dateKey: string } | null>(null)
   const [target, setTarget] = useState<DropTarget | null>(null)
   const [showDone, setShowDone] = useState<Record<string, boolean>>({})
   const boardRef = useRef<HTMLDivElement>(null)
@@ -86,7 +89,7 @@ export function WeekBoard({
       planner.moveTask(dragged.task, dragged.dateKey, day.dateKey, toIndex, {
         fromIndex: dragged.task.position
       })
-    setDragged(null)
+    onDrag(null)
     setTarget(null)
   }
 
@@ -161,9 +164,9 @@ export function WeekBoard({
                         openCount={1}
                         dimmed={!matches(task)}
                         dragging={dragged?.task.id === task.id}
-                        onDragStart={() => setDragged({ task, dateKey: day.dateKey })}
+                        onDragStart={() => onDrag({ task, dateKey: day.dateKey })}
                         onDragEnd={() => {
-                          setDragged(null)
+                          onDrag(null)
                           setTarget(null)
                         }}
                       />
@@ -192,9 +195,9 @@ export function WeekBoard({
                       canStart={isToday && canStart}
                       onStart={() => onStart(task)}
                       dragging={dragged?.task.id === task.id}
-                      onDragStart={() => setDragged({ task, dateKey: day.dateKey })}
+                      onDragStart={() => onDrag({ task, dateKey: day.dateKey })}
                       onDragEnd={() => {
-                        setDragged(null)
+                        onDrag(null)
                         setTarget(null)
                       }}
                     />

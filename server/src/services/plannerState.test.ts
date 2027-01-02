@@ -6,6 +6,8 @@ const goalPlans = { find: jest.fn(), findOne: jest.fn(), updateOne: jest.fn() };
 mock.module('../models/user', () => ({ User: users }));
 const routines = { find: jest.fn(), updateMany: jest.fn() };
 mock.module('../models/goalPlan', () => ({ GoalPlanModel: goalPlans }));
+const runtimes = { findOne: jest.fn() };
+mock.module('../models/focusRuntime', () => ({ FocusRuntimeModel: runtimes }));
 mock.module('../models/plannerRoutine', () => ({ PlannerRoutineModel: routines }));
 
 const { forgetPlannerState, forgetRollover, getPlannerState, rollOverUnfinished } = await import(
@@ -23,6 +25,15 @@ const task = (id: string, position: number, completedAtMs: number | null = null)
   position,
   completedAtMs,
 });
+const plansAre = (today: unknown[] | null, backlog: unknown[] | null = null) =>
+  goalPlans.findOne.mockImplementation(({ scope }: { scope: string }) => {
+    const tasks = scope === 'backlog' ? backlog : today;
+    return lean(tasks && { tasks });
+  });
+/** What was written to each record, by scope and day. */
+const written = (key: string) =>
+  goalPlans.updateOne.mock.calls.find(([filter]: any[]) => filter.periodKey === key)?.[1].$set
+    .tasks as any[];
 const NOW = new Date(2026, 10, 18, 10, 0).getTime();
 
 describe('planner carry-over', () => {
@@ -31,6 +42,8 @@ describe('planner carry-over', () => {
     forgetRollover('user-1');
     forgetPlannerState('user-1');
     goalPlans.updateOne.mockResolvedValue({});
+    runtimes.findOne.mockReturnValue({ select: () => lean(null) });
+    plansAre(null);
     routines.find.mockReturnValue(lean([]));
     routines.updateMany.mockResolvedValue({});
   });
@@ -60,12 +73,12 @@ describe('planner carry-over', () => {
     expect(goalPlans.updateOne).not.toHaveBeenCalled();
   });
 
-  test('moves unfinished tasks to the end of today and leaves finished ones in place', async () => {
+  test('returns unfinished tasks to the backlog and leaves finished ones in place', async () => {
     userWith({ planningSource: 'planner', plannerSinceDateKey: '2026-11-10' });
     goalPlans.find.mockReturnValue(
       lean([{ periodKey: '2026-11-17', tasks: [task('late', 0), task('finished', 0, 5)] }])
     );
-    goalPlans.findOne.mockReturnValue(lean({ tasks: [task('today', 0)] }));
+    plansAre([task('today', 0)], [task('waiting', 0)]);
 
     expect(await rollOverUnfinished('user-1', NOW)).toBe(true);
 
@@ -74,16 +87,23 @@ describe('planner carry-over', () => {
       $gte: '2026-11-10',
       $lt: '2026-11-18',
     });
-    const [todayFilter, todayUpdate] = goalPlans.updateOne.mock.calls[0];
-    expect(todayFilter.periodKey).toBe('2026-11-18');
-    expect(todayUpdate.$set.tasks.map((entry: any) => [entry.id, entry.position])).toEqual([
-      ['today', 0],
-      ['late', 1],
-    ]);
-    expect(todayUpdate.$set.tasks[1].carriedFromDateKey).toBe('2026-11-17');
-    const [pastFilter, pastUpdate] = goalPlans.updateOne.mock.calls[1];
-    expect(pastFilter.periodKey).toBe('2026-11-17');
-    expect(pastUpdate.$set.tasks.map((entry: any) => entry.id)).toEqual(['finished']);
+    expect(written('current').map((entry) => entry.id)).toEqual(['waiting', 'late']);
+    expect(written('current')[1].missedDays).toBe(1);
+    expect(written('2026-11-18').map((entry) => entry.id)).toEqual(['today']);
+    expect(written('2026-11-17').map((entry) => entry.id)).toEqual(['finished']);
+    // The earlier day is cleared last, so an interrupted run never loses a task.
+    expect(goalPlans.updateOne.mock.calls.at(-1)![0].periodKey).toBe('2026-11-17');
+  });
+
+  test('a session running past midnight keeps its task in the queue', async () => {
+    userWith({ planningSource: 'planner', plannerSinceDateKey: '2026-11-10' });
+    goalPlans.find.mockReturnValue(lean([{ periodKey: '2026-11-17', tasks: [task('late', 0)] }]));
+    runtimes.findOne.mockReturnValue({
+      select: () => lean({ run: { taskTarget: { taskId: 'late' } } }),
+    });
+    await rollOverUnfinished('user-1', NOW);
+    expect(written('2026-11-18').map((entry) => entry.id)).toEqual(['late']);
+    expect(written('current')).toEqual([]);
   });
 
   test('runs once per day until asked again', async () => {
@@ -97,16 +117,15 @@ describe('planner carry-over', () => {
     expect(goalPlans.find).toHaveBeenCalledTimes(2);
   });
 
-  test('overlapping reads carry a task over only once', async () => {
+  test('overlapping reads return a task only once', async () => {
     userWith({ planningSource: 'planner', plannerSinceDateKey: '2026-11-10' });
     goalPlans.find.mockReturnValue(lean([{ periodKey: '2026-11-17', tasks: [task('late', 0)] }]));
-    goalPlans.findOne.mockReturnValue(lean(null));
     const results = await Promise.all([
       rollOverUnfinished('user-1', NOW),
       rollOverUnfinished('user-1', NOW),
     ]);
     expect(results).toEqual([true, false]);
-    expect(goalPlans.updateOne).toHaveBeenCalledTimes(2);
+    expect(goalPlans.updateOne).toHaveBeenCalledTimes(3);
   });
 
   const routine = (id: string, repeat: string, startDateKey = '2026-11-16') => ({
@@ -122,7 +141,7 @@ describe('planner carry-over', () => {
   test('adds the repeating tasks due today once', async () => {
     userWith({ planningSource: 'planner', plannerSinceDateKey: '2026-11-10' });
     goalPlans.find.mockReturnValue(lean([]));
-    goalPlans.findOne.mockReturnValue(lean({ tasks: [task('today', 0)] }));
+    plansAre([task('today', 0)]);
     // 2026-11-18 is a Wednesday; the weekly one started on a Monday.
     routines.find.mockReturnValue(
       lean([
@@ -134,7 +153,7 @@ describe('planner carry-over', () => {
 
     expect(await rollOverUnfinished('user-1', NOW)).toBe(true);
 
-    const tasks = goalPlans.updateOne.mock.calls[0][1].$set.tasks;
+    const tasks = written('2026-11-18');
     // Repeating tasks go first in the day's queue.
     expect(tasks.map((entry: any) => [entry.text, entry.routineId, entry.goalId])).toEqual([
       ['flashcards', 'flashcards', 'masters'],
@@ -146,7 +165,7 @@ describe('planner carry-over', () => {
     expect(routines.updateMany.mock.calls[0][1].$set.lastAddedDateKey).toBe('2026-11-18');
   });
 
-  test('an unfinished repeating task carries over instead of doubling', async () => {
+  test('an unfinished repeating task due again stays instead of doubling', async () => {
     userWith({ planningSource: 'planner', plannerSinceDateKey: '2026-11-10' });
     goalPlans.find.mockReturnValue(
       lean([
@@ -154,14 +173,11 @@ describe('planner carry-over', () => {
         { periodKey: '2026-11-17', tasks: [{ ...task('tue', 0), routineId: 'flashcards' }] },
       ])
     );
-    goalPlans.findOne.mockReturnValue(lean(null));
     routines.find.mockReturnValue(lean([routine('flashcards', 'daily')]));
 
     await rollOverUnfinished('user-1', NOW);
 
-    const tasks = goalPlans.updateOne.mock.calls[0][1].$set.tasks;
-    expect(tasks.map((entry: any) => [entry.id, entry.carriedFromDateKey])).toEqual([
-      ['tue', '2026-11-17'],
-    ]);
+    const tasks = written('2026-11-18');
+    expect(tasks.map((entry: any) => [entry.id, entry.missedDays])).toEqual([['tue', 1]]);
   });
 });

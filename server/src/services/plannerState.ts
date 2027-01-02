@@ -1,8 +1,15 @@
 import { randomUUID } from 'crypto';
 import { GoalPlanModel, GoalTask } from '../models/goalPlan';
+import { FocusRuntimeModel } from '../models/focusRuntime';
 import { PlannerRoutine, PlannerRoutineModel } from '../models/plannerRoutine';
 import { User as UserModel } from '../models/user';
-import { addDueRoutines, carryOver, keyFromDate, normalizeTasks, repeatsOn } from './plannerTasks';
+import {
+  addDueRoutines,
+  keyFromDate,
+  normalizeTasks,
+  repeatsOn,
+  settleUnfinished,
+} from './plannerTasks';
 
 export type PlanningSource = 'reminders' | 'planner';
 
@@ -42,7 +49,7 @@ export const plannerEnabled = async (userId: string): Promise<boolean> =>
   (await getPlannerState(userId)).enabled;
 
 // One process serves one local user, so an in-memory chain is enough to keep
-// two overlapping reads from carrying the same task over twice.
+// two overlapping reads from returning the same task twice.
 const chains = new Map<string, Promise<unknown>>();
 const settledFor = new Map<string, string>();
 
@@ -59,9 +66,22 @@ export const forgetRollover = (userId: string): void => {
   settledFor.delete(userId);
 };
 
+/** The backlog is one record of its own, beside the daily plans. */
+export const backlogRecord = (userId: string) => ({
+  userId,
+  scope: 'backlog' as const,
+  periodKey: 'current',
+});
+
+/** The planned task a session is running on, which may have crossed midnight. */
+const activeTaskId = async (userId: string): Promise<string | null> => {
+  const runtime = (await FocusRuntimeModel.findOne({ userId }).select('run').lean()) as any;
+  return runtime?.run?.taskTarget?.taskId || null;
+};
+
 /**
- * Starts the day's queue: moves unfinished planner tasks from earlier days into
- * today and adds the repeating tasks due today. Runs at most once per local
+ * Starts the day: returns unfinished planner tasks from earlier days to the
+ * backlog and adds the repeating tasks due today. Runs at most once per local
  * day unless a change (see `forgetRollover`) asks again. Finished tasks stay on
  * the day they were completed.
  */
@@ -88,18 +108,35 @@ export async function rollOverUnfinished(userId: string, now = Date.now()): Prom
       settledFor.set(userId, today);
       return false;
     }
-    const current = (await GoalPlanModel.findOne({
-      userId,
-      scope: 'daily',
-      periodKey: today,
-    }).lean()) as { tasks?: GoalTask[] } | null;
-    const carried = carryOver(
-      (current?.tasks || []) as GoalTask[],
-      earlier.map((plan) => ({ dateKey: plan.periodKey, tasks: plan.tasks || [] }))
+    const [current, waiting, activeTask] = await Promise.all([
+      GoalPlanModel.findOne({ userId, scope: 'daily', periodKey: today }).lean() as Promise<{
+        tasks?: GoalTask[];
+      } | null>,
+      GoalPlanModel.findOne(backlogRecord(userId)).lean() as Promise<{
+        tasks?: GoalTask[];
+      } | null>,
+      activeTaskId(userId),
+    ]);
+    const settled = settleUnfinished({
+      today: current?.tasks || [],
+      backlog: waiting?.tasks || [],
+      earlier: earlier.map((plan) => ({ dateKey: plan.periodKey, tasks: plan.tasks || [] })),
+      todayKey: today,
+      dueRoutineIds: new Set(
+        due
+          .filter((routine) => !routine.skippedDateKeys?.includes(today))
+          .map((routine) => routine.id)
+      ),
+      activeTaskId: activeTask,
+    });
+    const { tasks } = addDueRoutines(settled.today, due, today, randomUUID);
+    // Write the destinations first: if the process stops in between, a task is
+    // briefly in two places (and deduplicated by id next time) rather than lost.
+    await GoalPlanModel.updateOne(
+      backlogRecord(userId),
+      { $set: { tasks: settled.backlog }, $setOnInsert: { timeZone: zone(), text: '' } },
+      { upsert: true }
     );
-    const { tasks } = addDueRoutines(carried, due, today, randomUUID);
-    // Write today first: if the process stops in between, a task is briefly
-    // on two days (and deduplicated by id next time) rather than lost.
     await GoalPlanModel.updateOne(
       { userId, scope: 'daily', periodKey: today },
       { $set: { tasks }, $setOnInsert: { timeZone: zone(), text: '' } },

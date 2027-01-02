@@ -10,6 +10,12 @@ export interface PlannerTask {
   completedAtMs: number | null
   goalId?: string | null
   carriedFromDateKey?: string | null
+  /** Since when the task has been waiting; moving it never resets this. */
+  waitingSinceDateKey?: string | null
+  /** On how many days it was planned but not done. */
+  missedDays?: number | null
+  /** Backlog only: the day it came back from a day's plan unfinished. */
+  returnedDateKey?: string | null
   /** Set on tasks made by or turned into a repeating task. */
   routineId?: string | null
   repeat?: RepeatRule | null
@@ -58,7 +64,12 @@ export interface PlannerWeek {
   weekStartKey: string
   todayKey: string
   days: PlannerDay[]
+  /** Tasks without a day. */
+  backlog?: PlannerTask[]
 }
+
+/** Stands in for a date key where a task has no day. */
+export const BACKLOG = 'backlog'
 
 export const GOAL_COLORS = [
   { id: 'blue', label: 'Blue' },
@@ -108,6 +119,60 @@ export const weekRangeLabel = (weekStartKey: string, locale?: string): string =>
     ? `${start.toLocaleDateString(locale, { month: 'short' })} ${start.getDate()}–${endText}`
     : `${startText} – ${endText}`
   return `${endFull}, ${end.getFullYear()}`
+}
+
+/** How many days a task has been waiting; 0 until the day it was meant for. */
+export const waitedDays = (task: PlannerTask, todayKey: string): number =>
+  task.waitingSinceDateKey
+    ? Math.max(
+        0,
+        Math.round(
+          (dateFromKey(todayKey).getTime() - dateFromKey(task.waitingSinceDateKey).getTime()) /
+            86_400_000
+        )
+      )
+    : 0
+
+/** 2: waiting too long, 1: getting there, 0: fine. */
+export const waitingLevel = (task: PlannerTask, todayKey: string): 0 | 1 | 2 => {
+  if (task.completedAtMs !== null || task.upcoming) return 0
+  const days = waitedDays(task, todayKey)
+  const missed = task.missedDays || 0
+  if (days >= 14 || missed >= 3) return 2
+  return days >= 7 || missed >= 2 ? 1 : 0
+}
+
+/** "24 days · put off 4×", or '' while there is nothing worth saying. */
+export const waitingLabel = (task: PlannerTask, todayKey: string): string => {
+  if (task.completedAtMs !== null || task.upcoming) return ''
+  const days = waitedDays(task, todayKey)
+  const missed = task.missedDays ? `put off ${task.missedDays}×` : ''
+  if (!waitingLevel(task, todayKey) || !days) return missed
+  return [`${days} day${days === 1 ? '' : 's'}`, missed].filter(Boolean).join(' · ')
+}
+
+/**
+ * The backlog as it is shown: what has waited too long, what was left over
+ * when today began, and the rest. The longest put off come first.
+ */
+export const groupBacklog = (
+  tasks: PlannerTask[],
+  todayKey: string
+): { overdue: PlannerTask[]; leftOver: PlannerTask[]; rest: PlannerTask[] } => {
+  const sorted = [...tasks].sort(
+    (a, b) =>
+      waitingLevel(b, todayKey) - waitingLevel(a, todayKey) ||
+      (b.missedDays || 0) - (a.missedDays || 0) ||
+      waitedDays(b, todayKey) - waitedDays(a, todayKey) ||
+      a.position - b.position
+  )
+  const overdue = sorted.filter((task) => waitingLevel(task, todayKey) === 2)
+  const others = sorted.filter((task) => waitingLevel(task, todayKey) < 2)
+  return {
+    overdue,
+    leftOver: others.filter((task) => task.returnedDateKey === todayKey),
+    rest: others.filter((task) => task.returnedDateKey !== todayKey)
+  }
 }
 
 /** "Today", "Tomorrow", "Yesterday", otherwise the weekday. */
@@ -205,27 +270,30 @@ export function moveTaskInWeek(
   toDateKey: string,
   toIndex: number
 ): PlannerWeek {
-  const source = week.days.find((day) => day.dateKey === fromDateKey)
+  // The backlog takes part as one more "day".
+  const places: PlannerDay[] = [
+    ...week.days,
+    { dateKey: BACKLOG, open: week.backlog || [], done: [] }
+  ]
+  const source = places.find((day) => day.dateKey === fromDateKey)
   const task = source?.open.find((entry) => entry.id === taskId)
   if (!source || !task) return week
   const renumber = (tasks: PlannerTask[]) =>
     tasks.map((entry, position) => ({ ...entry, position }))
-  return {
-    ...week,
-    days: week.days.map((day) => {
-      if (day.dateKey !== fromDateKey && day.dateKey !== toDateKey) return day
-      let open = day.open.filter((entry) => entry.id !== taskId)
-      if (day.dateKey === toDateKey) {
-        const at = Math.max(0, Math.min(toIndex, open.length))
-        open = [
-          ...open.slice(0, at),
-          fromDateKey === toDateKey ? task : { ...task, carriedFromDateKey: null },
-          ...open.slice(at)
-        ]
-      }
-      return { ...day, open: renumber(open) }
-    })
-  }
+  const moved = places.map((day) => {
+    if (day.dateKey !== fromDateKey && day.dateKey !== toDateKey) return day
+    let open = day.open.filter((entry) => entry.id !== taskId)
+    if (day.dateKey === toDateKey) {
+      const at = Math.max(0, Math.min(toIndex, open.length))
+      open = [
+        ...open.slice(0, at),
+        fromDateKey === toDateKey ? task : { ...task, returnedDateKey: null },
+        ...open.slice(at)
+      ]
+    }
+    return { ...day, open: renumber(open) }
+  })
+  return { ...week, days: moved.slice(0, -1), backlog: moved[moved.length - 1].open }
 }
 
 /** Index to send to the server when a task is dropped before `beforeTaskId` (or at the end). */

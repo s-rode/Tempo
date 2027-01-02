@@ -28,19 +28,21 @@ import { Switch } from '../ui/switch'
 import { AddTask } from './AddTask'
 import { GoalChip } from './GoalBits'
 import { TaskCard } from './TaskCard'
-import type { Planner } from './usePlanner'
+import type { Planner, TaskDrag } from './usePlanner'
 import { QUEUE_TIMERS, type QueueSession, type QueueTimer } from './useQueueSession'
 
 const SESSION_LENGTHS = [15, 25, 30, 45, 60, 90]
 
-/** Today's tasks in working order, reorderable by dragging. */
+/** Today's tasks in working order, reorderable by dragging; backlog tasks can be dropped in. */
 function QueueList({
   day,
   tasks,
   numberFrom,
   goals,
   planner,
-  session
+  session,
+  drag,
+  onDrag
 }: {
   day: PlannerDay
   tasks: PlannerTask[]
@@ -48,8 +50,10 @@ function QueueList({
   goals: PlannerGoal[]
   planner: Planner
   session: QueueSession
+  drag: TaskDrag | null
+  onDrag: (drag: TaskDrag | null) => void
 }): ReactElement {
-  const [dragged, setDragged] = useState<PlannerTask | null>(null)
+  const dragged = drag?.task || null
   const [beforeId, setBeforeId] = useState<string | null | undefined>(undefined)
   const over = (event: DragEvent<HTMLDivElement>) => {
     if (!dragged) return
@@ -64,7 +68,7 @@ function QueueList({
     if (next !== beforeId) setBeforeId(next)
   }
   const end = () => {
-    setDragged(null)
+    onDrag(null)
     setBeforeId(undefined)
   }
   return (
@@ -79,10 +83,10 @@ function QueueList({
       }}
       onDrop={(event) => {
         event.preventDefault()
-        if (dragged && beforeId !== undefined) {
+        if (drag && dragged && beforeId !== undefined) {
           const toIndex = dropIndex(day, dragged.id, beforeId)
-          if (toIndex !== dragged.position)
-            planner.moveTask(dragged, day.dateKey, day.dateKey, toIndex, {
+          if (drag.dateKey !== day.dateKey || toIndex !== dragged.position)
+            planner.moveTask(dragged, drag.dateKey, day.dateKey, toIndex, {
               fromIndex: dragged.position
             })
         }
@@ -107,7 +111,7 @@ function QueueList({
             canStart={session.canStart}
             onStart={() => session.start(task)}
             dragging={dragged?.id === task.id}
-            onDragStart={() => setDragged(task)}
+            onDragStart={() => onDrag({ task, dateKey: day.dateKey })}
             onDragEnd={end}
           />
         </div>
@@ -192,7 +196,9 @@ export function QueueView({
   session,
   nowActivity,
   addInputRef,
-  onShowWeek
+  onShowWeek,
+  drag,
+  onDrag
 }: {
   day: PlannerDay
   goals: PlannerGoal[]
@@ -202,8 +208,11 @@ export function QueueView({
   nowActivity?: ReactNode
   addInputRef: RefObject<HTMLInputElement | null>
   onShowWeek: () => void
+  drag: TaskDrag | null
+  onDrag: (drag: TaskDrag | null) => void
 }): ReactElement {
   const [showRest, setShowRest] = useState(false)
+  const [overEmpty, setOverEmpty] = useState(false)
   const [showDone, setShowDone] = useState(false)
   const { elapsedMs, phaseLeftMs } = useLiveClocks(runtime)
   const { activeTask, upcoming } = session
@@ -418,6 +427,8 @@ export function QueueView({
                   goals={goals}
                   planner={planner}
                   session={session}
+                  drag={drag}
+                  onDrag={onDrag}
                 />
               )}
             </>
@@ -440,7 +451,28 @@ export function QueueView({
   if (!day.open.length)
     return (
       <div className="planner-queue">
-        <div className="planner-empty">
+        <div
+          className={cn('planner-empty', drag && overEmpty && 'is-drop-target')}
+          onDragOver={(event) => {
+            if (!drag) return
+            event.preventDefault()
+            event.dataTransfer.dropEffect = 'move'
+            if (!overEmpty) setOverEmpty(true)
+          }}
+          onDragLeave={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget as Node | null))
+              setOverEmpty(false)
+          }}
+          onDrop={(event) => {
+            event.preventDefault()
+            setOverEmpty(false)
+            if (drag)
+              planner.moveTask(drag.task, drag.dateKey, day.dateKey, 0, {
+                fromIndex: drag.task.position
+              })
+            onDrag(null)
+          }}
+        >
           <span className="planner-empty-icon">
             <CircleCheckBig size={22} strokeWidth={1.8} />
           </span>
@@ -448,7 +480,7 @@ export function QueueView({
           <p>
             {day.done.length
               ? `${day.done.length} task${day.done.length === 1 ? '' : 's'} done. Add another, or call it a day.`
-              : 'Add what you want to get done today, or pull tasks in from the week plan.'}
+              : 'Add what you want to get done today, or drag tasks in from the backlog.'}
           </p>
           <div className="planner-empty-add">
             <AddTask
@@ -534,6 +566,8 @@ export function QueueView({
         goals={goals}
         planner={planner}
         session={session}
+        drag={drag}
+        onDrag={onDrag}
       />
       <div className="planner-queue-add">
         <AddTask
